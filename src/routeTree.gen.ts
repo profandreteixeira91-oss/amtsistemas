@@ -14,6 +14,7 @@ import { Route as SuporteRouteImport } from './routes/suporte'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
+import { Route as DescadastroRouteImport } from './routes/descadastro'
 import { Route as CrmRouteImport } from './routes/crm'
 import { Route as AmtAdminRouteImport } from './routes/amt-admin'
 import { Route as IndexRouteImport } from './routes/index'
@@ -76,6 +77,7 @@ import { Route as ApiPublicVisitaRouteImport } from './routes/api.public.visita'
 import { Route as AdminPainelWhatsappRouteImport } from './routes/admin/_painel/whatsapp'
 import { Route as AdminPainelVisitasRouteImport } from './routes/admin/_painel/visitas'
 import { Route as AdminPainelSistemasRouteImport } from './routes/admin/_painel/sistemas'
+import { Route as AdminPainelProspeccaoRouteImport } from './routes/admin/_painel/prospeccao'
 import { Route as AdminPainelMonitorRouteImport } from './routes/admin/_painel/monitor'
 import { Route as AdminPainelLeadsRouteImport } from './routes/admin/_painel/leads'
 import { Route as AdminPainelImplantacoesRouteImport } from './routes/admin/_painel/implantacoes'
@@ -118,6 +120,11 @@ const PrivacidadeRoute = PrivacidadeRouteImport.update({
 const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
   id: '/llms.txt',
   path: '/llms.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DescadastroRoute = DescadastroRouteImport.update({
+  id: '/descadastro',
+  path: '/descadastro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CrmRoute = CrmRouteImport.update({
@@ -430,6 +437,11 @@ const AdminPainelSistemasRoute = AdminPainelSistemasRouteImport.update({
   path: '/sistemas',
   getParentRoute: () => AdminPainelRoute,
 } as any)
+const AdminPainelProspeccaoRoute = AdminPainelProspeccaoRouteImport.update({
+  id: '/prospeccao',
+  path: '/prospeccao',
+  getParentRoute: () => AdminPainelRoute,
+} as any)
 const AdminPainelMonitorRoute = AdminPainelMonitorRouteImport.update({
   id: '/monitor',
   path: '/monitor',
@@ -533,6 +545,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/amt-admin': typeof AmtAdminRouteWithChildren
   '/crm': typeof CrmRouteWithChildren
+  '/descadastro': typeof DescadastroRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -598,6 +611,7 @@ export interface FileRoutesByFullPath {
   '/admin/implantacoes': typeof AdminPainelImplantacoesRoute
   '/admin/leads': typeof AdminPainelLeadsRoute
   '/admin/monitor': typeof AdminPainelMonitorRoute
+  '/admin/prospeccao': typeof AdminPainelProspeccaoRoute
   '/admin/sistemas': typeof AdminPainelSistemasRoute
   '/admin/visitas': typeof AdminPainelVisitasRoute
   '/admin/whatsapp': typeof AdminPainelWhatsappRoute
@@ -618,6 +632,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/descadastro': typeof DescadastroRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -682,6 +697,7 @@ export interface FileRoutesByTo {
   '/admin/implantacoes': typeof AdminPainelImplantacoesRoute
   '/admin/leads': typeof AdminPainelLeadsRoute
   '/admin/monitor': typeof AdminPainelMonitorRoute
+  '/admin/prospeccao': typeof AdminPainelProspeccaoRoute
   '/admin/sistemas': typeof AdminPainelSistemasRoute
   '/admin/visitas': typeof AdminPainelVisitasRoute
   '/admin/whatsapp': typeof AdminPainelWhatsappRoute
@@ -705,6 +721,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/amt-admin': typeof AmtAdminRouteWithChildren
   '/crm': typeof CrmRouteWithChildren
+  '/descadastro': typeof DescadastroRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -770,6 +787,7 @@ export interface FileRoutesById {
   '/admin/_painel/implantacoes': typeof AdminPainelImplantacoesRoute
   '/admin/_painel/leads': typeof AdminPainelLeadsRoute
   '/admin/_painel/monitor': typeof AdminPainelMonitorRoute
+  '/admin/_painel/prospeccao': typeof AdminPainelProspeccaoRoute
   '/admin/_painel/sistemas': typeof AdminPainelSistemasRoute
   '/admin/_painel/visitas': typeof AdminPainelVisitasRoute
   '/admin/_painel/whatsapp': typeof AdminPainelWhatsappRoute
@@ -794,6 +812,7 @@ export interface FileRouteTypes {
     | '/'
     | '/amt-admin'
     | '/crm'
+    | '/descadastro'
     | '/llms.txt'
     | '/privacidade'
     | '/sitemap.xml'
@@ -859,6 +878,7 @@ export interface FileRouteTypes {
     | '/admin/implantacoes'
     | '/admin/leads'
     | '/admin/monitor'
+    | '/admin/prospeccao'
     | '/admin/sistemas'
     | '/admin/visitas'
     | '/admin/whatsapp'
@@ -879,6 +899,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/descadastro'
     | '/llms.txt'
     | '/privacidade'
     | '/sitemap.xml'
@@ -943,6 +964,7 @@ export interface FileRouteTypes {
     | '/admin/implantacoes'
     | '/admin/leads'
     | '/admin/monitor'
+    | '/admin/prospeccao'
     | '/admin/sistemas'
     | '/admin/visitas'
     | '/admin/whatsapp'
@@ -965,6 +987,7 @@ export interface FileRouteTypes {
     | '/'
     | '/amt-admin'
     | '/crm'
+    | '/descadastro'
     | '/llms.txt'
     | '/privacidade'
     | '/sitemap.xml'
@@ -1030,6 +1053,7 @@ export interface FileRouteTypes {
     | '/admin/_painel/implantacoes'
     | '/admin/_painel/leads'
     | '/admin/_painel/monitor'
+    | '/admin/_painel/prospeccao'
     | '/admin/_painel/sistemas'
     | '/admin/_painel/visitas'
     | '/admin/_painel/whatsapp'
@@ -1053,6 +1077,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AmtAdminRoute: typeof AmtAdminRouteWithChildren
   CrmRoute: typeof CrmRouteWithChildren
+  DescadastroRoute: typeof DescadastroRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -1119,6 +1144,13 @@ declare module '@tanstack/react-router' {
       path: '/llms.txt'
       fullPath: '/llms.txt'
       preLoaderRoute: typeof LlmsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/descadastro': {
+      id: '/descadastro'
+      path: '/descadastro'
+      fullPath: '/descadastro'
+      preLoaderRoute: typeof DescadastroRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/crm': {
@@ -1555,6 +1587,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPainelSistemasRouteImport
       parentRoute: typeof AdminPainelRoute
     }
+    '/admin/_painel/prospeccao': {
+      id: '/admin/_painel/prospeccao'
+      path: '/prospeccao'
+      fullPath: '/admin/prospeccao'
+      preLoaderRoute: typeof AdminPainelProspeccaoRouteImport
+      parentRoute: typeof AdminPainelRoute
+    }
     '/admin/_painel/monitor': {
       id: '/admin/_painel/monitor'
       path: '/monitor'
@@ -1804,6 +1843,7 @@ interface AdminPainelRouteChildren {
   AdminPainelImplantacoesRoute: typeof AdminPainelImplantacoesRoute
   AdminPainelLeadsRoute: typeof AdminPainelLeadsRoute
   AdminPainelMonitorRoute: typeof AdminPainelMonitorRoute
+  AdminPainelProspeccaoRoute: typeof AdminPainelProspeccaoRoute
   AdminPainelSistemasRoute: typeof AdminPainelSistemasRoute
   AdminPainelVisitasRoute: typeof AdminPainelVisitasRoute
   AdminPainelWhatsappRoute: typeof AdminPainelWhatsappRoute
@@ -1818,6 +1858,7 @@ const AdminPainelRouteChildren: AdminPainelRouteChildren = {
   AdminPainelImplantacoesRoute: AdminPainelImplantacoesRoute,
   AdminPainelLeadsRoute: AdminPainelLeadsRoute,
   AdminPainelMonitorRoute: AdminPainelMonitorRoute,
+  AdminPainelProspeccaoRoute: AdminPainelProspeccaoRoute,
   AdminPainelSistemasRoute: AdminPainelSistemasRoute,
   AdminPainelVisitasRoute: AdminPainelVisitasRoute,
   AdminPainelWhatsappRoute: AdminPainelWhatsappRoute,
@@ -1832,6 +1873,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AmtAdminRoute: AmtAdminRouteWithChildren,
   CrmRoute: CrmRouteWithChildren,
+  DescadastroRoute: DescadastroRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

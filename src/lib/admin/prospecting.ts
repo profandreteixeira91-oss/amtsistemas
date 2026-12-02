@@ -1,0 +1,216 @@
+import { amtSupabase } from "@/integrations/amt-supabase/client";
+
+// Prospecção ativa (/admin › Prospecção): leitura das tabelas prospeccao_* (RLS: admins do Control Center) e as ações
+// da Edge Function prospeccao (busca no Google Maps, fila de envios, testes e o descadastro público).
+
+const PROSPECTING_URL = "https://yqxmxevphdumyuwlvppg.supabase.co/functions/v1/prospeccao";
+
+export type ProspectStatus = "nova" | "na_fila" | "contatada" | "respondeu" | "descartada" | "optout";
+export type Channel = "whatsapp" | "email";
+
+export type Prospect = {
+  id: string;
+  busca_id: string | null;
+  sistema_id: string | null;
+  nome: string;
+  categoria: string | null;
+  endereco: string | null;
+  cidade: string | null;
+  uf: string | null;
+  telefone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  website: string | null;
+  rede_social: string | null;
+  tem_site: boolean;
+  google_maps_url: string | null;
+  avaliacao: number | null;
+  total_avaliacoes: number | null;
+  status: ProspectStatus;
+  lead_id: string | null;
+  respondeu_em: string | null;
+  observacoes: string | null;
+  created_at: string;
+};
+
+export type ProspectSearch = {
+  id: string;
+  termo: string;
+  cidades: string[];
+  status: "processando" | "concluida" | "erro";
+  encontradas: number;
+  novas: number;
+  com_site: number;
+  duplicadas: number;
+  sem_telefone: number;
+  erro: string | null;
+  created_at: string;
+};
+
+export type Dispatch = {
+  id: string;
+  empresa_id: string;
+  canal: Channel;
+  status: "fila" | "enviado" | "erro" | "cancelado";
+  destino: string | null;
+  assunto: string | null;
+  mensagem: string | null;
+  erro: string | null;
+  created_at: string;
+  enviado_em: string | null;
+};
+
+export type ProspectConfig = {
+  whatsapp_ativo: boolean;
+  email_ativo: boolean;
+  limite_whatsapp_dia: number;
+  limite_email_dia: number;
+  intervalo_whatsapp_min: number;
+  intervalo_email_min: number;
+  hora_inicio: number;
+  hora_fim: number;
+  dias_semana: number[];
+  remetente_nome: string;
+  modelo_whatsapp: string;
+  assunto_email: string;
+  modelo_email: string;
+  proximo_whatsapp_em: string | null;
+  proximo_email_em: string | null;
+  ultima_execucao: string | null;
+  ultimo_resultado: { whatsapp?: string; email?: string; respostas?: { verificadas: number; responderam: number; sair: number } } | null;
+};
+
+export type ProspectingStatus = {
+  google: boolean;
+  gmail: string | null;
+  whatsapp_configurado: boolean;
+  whatsapp_conectado: boolean;
+  instancia: string | null;
+  enviados_hoje: { whatsapp: number; email: number };
+  dentro_do_horario: boolean;
+};
+
+export const PROSPECT_STATUS: Array<{ key: ProspectStatus; label: string; className: string }> = [
+  { key: "nova", label: "Nova", className: "bg-blue-50 text-blue-700" },
+  { key: "na_fila", label: "Na fila", className: "bg-amber-50 text-amber-800" },
+  { key: "contatada", label: "Contatada", className: "bg-indigo-50 text-indigo-700" },
+  { key: "respondeu", label: "Respondeu", className: "bg-emerald-50 text-emerald-700" },
+  { key: "descartada", label: "Descartada", className: "bg-slate-100 text-slate-500" },
+  { key: "optout", label: "Não quer contato", className: "bg-red-50 text-red-700" },
+];
+
+export const TEMPLATE_VARIABLES = ["{empresa}", "{cidade}", "{uf}", "{categoria}", "{sistema}"];
+
+/** Sugestões de busca: negócios que costumam não ter site nem sistema. */
+export const SEARCH_SUGGESTIONS = [
+  "academia de jiu-jitsu", "academia de muay thai", "escola de artes marciais", "barbearia", "salão de beleza",
+  "pet shop", "clínica veterinária", "restaurante", "pizzaria", "oficina mecânica", "pousada", "estúdio de pilates",
+];
+
+export const CAPITALS = [
+  "Rio Branco/AC", "Maceió/AL", "Macapá/AP", "Manaus/AM", "Salvador/BA", "Fortaleza/CE", "Brasília/DF", "Vitória/ES",
+  "Goiânia/GO", "São Luís/MA", "Cuiabá/MT", "Campo Grande/MS", "Belo Horizonte/MG", "Belém/PA", "João Pessoa/PB",
+  "Curitiba/PR", "Recife/PE", "Teresina/PI", "Rio de Janeiro/RJ", "Natal/RN", "Porto Alegre/RS", "Porto Velho/RO",
+  "Boa Vista/RR", "Florianópolis/SC", "São Paulo/SP", "Aracaju/SE", "Palmas/TO",
+];
+
+export const WEEKDAYS = [
+  [0, "Dom"], [1, "Seg"], [2, "Ter"], [3, "Qua"], [4, "Qui"], [5, "Sex"], [6, "Sáb"],
+] as const;
+
+async function call<T>(action: string, body: Record<string, unknown> = {}): Promise<T> {
+  const { data } = await amtSupabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sessão expirada. Entre novamente.");
+  let response: Response;
+  try {
+    response = await fetch(PROSPECTING_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify({ action, ...body }),
+    });
+  } catch {
+    throw new Error("A prospecção não respondeu. Verifique a conexão e tente de novo.");
+  }
+  const result = (await response.json().catch(() => ({}))) as T & { error?: string };
+  if (!response.ok) throw new Error(result.error ?? "Não foi possível concluir a operação.");
+  return result;
+}
+
+export const prospecting = {
+  status: () => call<ProspectingStatus>("status"),
+  search: (input: { termo: string; cidades: string[]; somente_sem_site: boolean; sistema_id: string | null }) =>
+    call<{ busca_id: string; encontradas: number; novas: number; com_site: number; duplicadas: number; sem_telefone: number; erro: string | null }>("buscar", input),
+  enqueue: (ids: string[], canais: Channel[]) =>
+    call<{ na_fila: number; sem_contato: number; ja_enviado: number; bloqueadas: number }>("enfileirar", { ids, canais }),
+  runNow: () => call<{ whatsapp: string; email: string; respostas: { verificadas: number; responderam: number; sair: number } }>("processar"),
+  toLead: (id: string, canal: string, nota: string) => call<{ lead_id: string | null }>("virar_lead", { id, canal, nota }),
+  optout: (id: string) => call<{ ok: true }>("optout", { id }),
+  testWhatsapp: (numero: string) => call<{ ok: true }>("testar_whatsapp", { numero }),
+  testEmail: (email: string) => call<{ ok: true }>("testar_email", { email }),
+};
+
+export async function loadProspecting() {
+  const [empresas, buscas, envios, config] = await Promise.all([
+    amtSupabase.from("prospeccao_empresas").select("*").order("created_at", { ascending: false }).limit(2000),
+    amtSupabase.from("prospeccao_buscas").select("*").order("created_at", { ascending: false }).limit(20),
+    amtSupabase.from("prospeccao_envios").select("id,empresa_id,canal,status,destino,assunto,mensagem,erro,created_at,enviado_em").order("created_at", { ascending: false }).limit(1000),
+    amtSupabase.from("prospeccao_config").select("*").eq("id", 1).maybeSingle(),
+  ]);
+  if (empresas.error || config.error) throw new Error("Não foi possível carregar a prospecção.");
+  return {
+    prospects: (empresas.data ?? []) as Prospect[],
+    searches: (buscas.data ?? []) as ProspectSearch[],
+    dispatches: (envios.data ?? []) as Dispatch[],
+    config: (config.data ?? null) as ProspectConfig | null,
+  };
+}
+
+export async function updateProspect(id: string, patch: Partial<Pick<Prospect, "email" | "status" | "observacoes" | "whatsapp">>) {
+  const { error } = await amtSupabase.from("prospeccao_empresas").update(patch).in("id", [id]);
+  if (error) throw new Error("Não foi possível salvar a empresa.");
+}
+
+export async function discardProspects(ids: string[]) {
+  const { error } = await amtSupabase.from("prospeccao_empresas").update({ status: "descartada" }).in("id", ids);
+  if (error) throw new Error("Não foi possível descartar.");
+  await amtSupabase.from("prospeccao_envios").update({ status: "cancelado" }).in("empresa_id", ids).eq("status", "fila");
+}
+
+export async function cancelDispatch(id: string) {
+  const { error } = await amtSupabase.from("prospeccao_envios").update({ status: "cancelado" }).eq("id", id).eq("status", "fila");
+  if (error) throw new Error("Não foi possível cancelar o envio.");
+}
+
+export async function saveProspectConfig(patch: Partial<ProspectConfig>) {
+  const { error } = await amtSupabase.from("prospeccao_config").update(patch).eq("id", 1);
+  if (error) throw new Error("Não foi possível salvar a configuração. Confira os limites (WhatsApp até 200/dia, e-mail até 400/dia).");
+}
+
+/** Descadastro público (link dos e-mails). */
+export async function unsubscribeProspect(token: string) {
+  const response = await fetch(PROSPECTING_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action: "sair", token }),
+  });
+  const result = (await response.json().catch(() => ({}))) as { error?: string };
+  if (!response.ok) throw new Error(result.error ?? "Não foi possível concluir o descadastro.");
+}
+
+/** Mesmas variáveis da função (para a prévia dos modelos). */
+export function fillTemplate(template: string, p: { nome: string; cidade: string | null; uf: string | null; categoria: string | null }, sistema: string | null) {
+  const vars: Record<string, string> = {
+    empresa: p.nome,
+    cidade: p.cidade ?? "sua cidade",
+    uf: p.uf ?? "",
+    categoria: (p.categoria ?? "").toLowerCase() || "negócio",
+    sistema: sistema ?? "AMT Sistemas",
+  };
+  return template.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? vars[k] : m)).trim();
+}
+
+export function prettyPhone(d: string | null) {
+  const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d ?? "");
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : d ? `+${d}` : "—";
+}

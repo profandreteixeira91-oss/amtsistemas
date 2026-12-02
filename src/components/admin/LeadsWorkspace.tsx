@@ -33,6 +33,7 @@ const ORIGINS: Array<{ key: string; label: string }> = [
   { key: "chat-site", label: "Chat do site" },
   { key: "bot-whatsapp", label: "Assistente do WhatsApp" },
   { key: "teste-gratis-amt-optione", label: "Teste grátis OptiOne" },
+  { key: "prospeccao", label: "Prospecção" },
   { key: "manual", label: "Cadastro manual" },
 ];
 const STATUS_LABEL = Object.fromEntries(commercialLeadStatuses) as Record<string, string>;

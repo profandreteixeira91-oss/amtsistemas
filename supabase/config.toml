@@ -7,3 +7,7 @@ verify_jwt = false
 [functions.admin-monitor]
 # pg_cron (x-admin-push-secret) e "Verificar agora" do painel (token do Control Center): sem JWT no gateway.
 verify_jwt = false
+
+[functions.prospeccao]
+# pg_cron (x-admin-push-secret), painel (token do Control Center) e descadastro público: sem JWT no gateway.
+verify_jwt = false

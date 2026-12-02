@@ -1,0 +1,778 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import {
+  Ban, CheckCircle2, CircleAlert, ExternalLink, Loader2, Mail, MapPin, MessageCircle, Play, Search, Send, Star, Trash2, UserPlus, X,
+} from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { amtSupabase } from "@/integrations/amt-supabase/client";
+import { timeAgo } from "@/lib/admin/monitor";
+import {
+  CAPITALS, PROSPECT_STATUS, SEARCH_SUGGESTIONS, TEMPLATE_VARIABLES, WEEKDAYS, cancelDispatch, discardProspects, fillTemplate,
+  loadProspecting, prettyPhone, prospecting, saveProspectConfig, updateProspect,
+  type Channel, type Dispatch, type Prospect, type ProspectConfig, type ProspectSearch, type ProspectingStatus,
+} from "@/lib/admin/prospecting";
+
+// Prospecção ativa: busca no Google Maps de empresas sem site próprio, primeiro contato automático por WhatsApp
+// (número do suporte) e e-mail (Gmail), e quem responde vai para o funil de Leads. A fila sai pelo cron a cada 5 min,
+// só com o canal ligado, no horário e dentro dos limites configurados.
+
+type Tab = "empresas" | "buscar" | "envios" | "config";
+type Catalog = { id: string; nome: string };
+
+const REFRESH_MS = 60000;
+const ROW_LIMIT = 300;
+const statusInfo = (s: string) => PROSPECT_STATUS.find((p) => p.key === s) ?? { label: s, className: "bg-slate-100 text-slate-600" };
+const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+const brDateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—");
+const inputClass = "mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-950 outline-none focus:border-blue-500";
+
+function StatusPill({ status }: { status: string }) {
+  const s = statusInfo(status);
+  return <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${s.className}`}>{s.label}</span>;
+}
+
+function Check({ ok, label, detail }: { ok: boolean; label: string; detail?: string }) {
+  return (
+    <span title={detail} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${ok ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>
+      {ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <CircleAlert className="h-3.5 w-3.5" />} {label}
+    </span>
+  );
+}
+
+export function ProspectingWorkspace() {
+  const [tab, setTab] = useState<Tab>("empresas");
+  const [prospects, setProspects] = useState<Prospect[] | null>(null);
+  const [searches, setSearches] = useState<ProspectSearch[]>([]);
+  const [dispatches, setDispatches] = useState<Dispatch[]>([]);
+  const [config, setConfig] = useState<ProspectConfig | null>(null);
+  const [status, setStatus] = useState<ProspectingStatus | null>(null);
+  const [catalog, setCatalog] = useState<Catalog[]>([]);
+  const [message, setMessage] = useState("");
+  const [running, setRunning] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await loadProspecting();
+      setProspects(data.prospects);
+      setSearches(data.searches);
+      setDispatches(data.dispatches);
+      setConfig(data.config);
+    } catch (e) {
+      setMessage(errorText(e, "Não foi possível carregar a prospecção."));
+      setProspects((p) => p ?? []);
+    }
+  }, []);
+
+  const refreshStatus = useCallback(async () => {
+    setStatus(await prospecting.status().catch(() => null));
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    void refreshStatus();
+    void amtSupabase.from("manager_sistemas").select("id,nome").eq("ativo", true).order("nome").then(({ data }) => setCatalog((data ?? []) as Catalog[]));
+    const timer = window.setInterval(() => void refresh(), REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [refresh, refreshStatus]);
+
+  async function runNow() {
+    setRunning(true);
+    setMessage("");
+    try {
+      const r = await prospecting.runNow();
+      setMessage(`Rodada feita — WhatsApp: ${r.whatsapp}; e-mail: ${r.email}; respostas conferidas: ${r.respostas.verificadas} (${r.respostas.responderam} responderam, ${r.respostas.sair} pediram para sair).`);
+      await Promise.all([refresh(), refreshStatus()]);
+    } catch (e) {
+      setMessage(errorText(e, "Não foi possível processar agora."));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  const all = useMemo(() => prospects ?? [], [prospects]);
+  const counts = useMemo(() => {
+    const by = (s: string) => all.filter((p) => p.status === s).length;
+    const contacted = all.filter((p) => ["contatada", "respondeu", "optout"].includes(p.status)).length;
+    return {
+      total: all.length,
+      withWhatsapp: all.filter((p) => p.whatsapp).length,
+      queue: dispatches.filter((d) => d.status === "fila").length,
+      replied: by("respondeu"),
+      contacted,
+      rate: contacted ? Math.round((by("respondeu") / contacted) * 100) : null,
+    };
+  }, [all, dispatches]);
+
+  const cards: Array<[string, string, string]> = [
+    ["Empresas encontradas", String(counts.total), `${counts.withWhatsapp} com celular/WhatsApp`],
+    ["Na fila", String(counts.queue), "Saem no próximo horário permitido"],
+    [
+      "Enviados hoje",
+      status ? `${status.enviados_hoje.whatsapp} + ${status.enviados_hoje.email}` : "…",
+      config ? `WhatsApp (máx. ${config.limite_whatsapp_dia}) + e-mail (máx. ${config.limite_email_dia})` : "",
+    ],
+    ["Responderam", String(counts.replied), counts.rate === null ? "Nenhum contato feito ainda" : `${counts.rate}% das contatadas`],
+  ];
+
+  const tabs: Array<[Tab, string]> = [["empresas", "Empresas"], ["buscar", "Buscar no Google Maps"], ["envios", "Envios"], ["config", "Configurações"]];
+
+  return (
+    <section className="space-y-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Prospecção</h2>
+          <p className="mt-1 text-sm text-slate-500">Empresas sem site encontradas no Google Maps e o primeiro contato por WhatsApp e e-mail. Quem responde vai para Leads.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {status ? (
+            <>
+              <Check ok={status.google} label="Google Maps" detail={status.google ? "Chave configurada" : "Falta o segredo GOOGLE_PLACES_API_KEY"} />
+              <Check ok={status.whatsapp_conectado} label="WhatsApp" detail={status.whatsapp_conectado ? `Instância ${status.instancia} conectada` : "WhatsApp do suporte desconectado ou não configurado"} />
+              <Check ok={!!status.gmail} label="Gmail" detail={status.gmail ?? "Faltam os segredos GMAIL_USER e GMAIL_APP_PASSWORD"} />
+            </>
+          ) : null}
+          <Button onClick={() => void runNow()} disabled={running} variant="outline" className="gap-2" title="Roda agora a mesma rotina do agendamento (respeita liga/desliga, horário, limites e intervalos)">
+            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Processar agora
+          </Button>
+        </div>
+      </div>
+
+      {message ? (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
+          <span>{message}</span>
+          <button type="button" onClick={() => setMessage("")} aria-label="Fechar" className="text-slate-400 hover:text-slate-700"><X className="h-4 w-4" /></button>
+        </div>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {cards.map(([label, value, detail]) => (
+          <div key={label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs text-slate-500">{label}</p>
+            <p className="mt-2 text-2xl font-semibold text-slate-950">{prospects === null ? "…" : value}</p>
+            <p className="mt-1 text-[11px] text-slate-400">{detail}</p>
+          </div>
+        ))}
+      </div>
+
+      {config ? (
+        <p className="text-xs text-slate-500">
+          Envio automático: WhatsApp <strong className={config.whatsapp_ativo ? "text-emerald-700" : "text-slate-700"}>{config.whatsapp_ativo ? "ligado" : "desligado"}</strong> · e-mail{" "}
+          <strong className={config.email_ativo ? "text-emerald-700" : "text-slate-700"}>{config.email_ativo ? "ligado" : "desligado"}</strong>
+          {status ? ` · ${status.dentro_do_horario ? "dentro do horário de envio" : "fora do horário de envio"}` : ""}
+          {config.ultima_execucao ? ` · última rodada ${timeAgo(config.ultima_execucao)}` : ""}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-2 border-b border-slate-200">
+        {tabs.map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setTab(key)} className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === key ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "empresas" ? (
+        <ProspectsPanel prospects={prospects} dispatches={dispatches} catalog={catalog} onChanged={refresh} onMessage={setMessage} />
+      ) : tab === "buscar" ? (
+        <SearchPanel searches={searches} catalog={catalog} onDone={async () => { await refresh(); setTab("empresas"); }} onMessage={setMessage} />
+      ) : tab === "envios" ? (
+        <DispatchPanel dispatches={dispatches} prospects={all} onChanged={refresh} onMessage={setMessage} />
+      ) : config ? (
+        <SettingsPanel config={config} onSaved={async () => { await Promise.all([refresh(), refreshStatus()]); }} onMessage={setMessage} />
+      ) : (
+        <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Configuração ainda não criada no banco.</div>
+      )}
+    </section>
+  );
+}
+
+/* --------------------------------- Empresas --------------------------------- */
+
+function ProspectsPanel({
+  prospects, dispatches, catalog, onChanged, onMessage,
+}: {
+  prospects: Prospect[] | null;
+  dispatches: Dispatch[];
+  catalog: Catalog[];
+  onChanged: () => Promise<void>;
+  onMessage: (m: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("ativas");
+  const [uf, setUf] = useState("");
+  const [onlyWhatsapp, setOnlyWhatsapp] = useState(false);
+  const [onlyEmail, setOnlyEmail] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const all = prospects ?? [];
+  const ufs = useMemo(() => [...new Set(all.map((p) => p.uf).filter(Boolean) as string[])].sort(), [all]);
+  const filtered = all.filter((p) => {
+    const term = search.trim().toLowerCase();
+    const text = [p.nome, p.categoria, p.cidade, p.endereco, p.telefone, p.email].join(" ").toLowerCase();
+    const statusOk = status === "todas" || (status === "ativas" ? !["descartada", "optout"].includes(p.status) : p.status === status);
+    return statusOk && (!uf || p.uf === uf) && (!onlyWhatsapp || p.whatsapp) && (!onlyEmail || p.email) && (!term || text.includes(term));
+  });
+  const visible = filtered.slice(0, ROW_LIMIT);
+  const open = all.find((p) => p.id === openId) ?? null;
+  const allVisibleSelected = visible.length > 0 && visible.every((p) => selected.has(p.id));
+
+  function toggle(id: string) {
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function enqueue(canais: Channel[]) {
+    setBusy(true);
+    try {
+      const r = await prospecting.enqueue([...selected], canais);
+      onMessage(
+        `${r.na_fila} envio(s) na fila.` +
+          (r.sem_contato ? ` ${r.sem_contato} sem ${canais.length === 1 ? (canais[0] === "whatsapp" ? "WhatsApp" : "e-mail") : "o contato do canal"}.` : "") +
+          (r.ja_enviado ? ` ${r.ja_enviado} já tinham envio nesse canal.` : "") +
+          (r.bloqueadas ? ` ${r.bloqueadas} bloqueada(s) (descartada, respondeu ou pediu para sair).` : ""),
+      );
+      setSelected(new Set());
+      await onChanged();
+    } catch (e) {
+      onMessage(errorText(e, "Não foi possível colocar na fila."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function discard() {
+    if (!window.confirm(`Descartar ${selected.size} empresa(s)? Envios na fila delas são cancelados.`)) return;
+    setBusy(true);
+    try {
+      await discardProspects([...selected]);
+      setSelected(new Set());
+      await onChanged();
+    } catch (e) {
+      onMessage(errorText(e, "Não foi possível descartar."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 lg:flex-row">
+        <label className="relative flex-1">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nome, categoria, cidade, telefone ou e-mail" className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-950 outline-none focus:border-blue-500" />
+        </label>
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-950" aria-label="Situação">
+          <option value="ativas">Em prospecção</option>
+          <option value="todas">Todas</option>
+          {PROSPECT_STATUS.map((s) => <option key={s.key} value={s.key}>{s.label} ({all.filter((p) => p.status === s.key).length})</option>)}
+        </select>
+        <select value={uf} onChange={(e) => setUf(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-950" aria-label="UF">
+          <option value="">Todas as UFs</option>
+          {ufs.map((u) => <option key={u} value={u}>{u}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {([["Com WhatsApp", onlyWhatsapp, setOnlyWhatsapp], ["Com e-mail", onlyEmail, setOnlyEmail]] as const).map(([label, on, set]) => (
+          <button key={label} type="button" onClick={() => set(!on)} className={`rounded-full border px-3 py-1.5 text-xs font-medium ${on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{label}</button>
+        ))}
+        <span className="text-xs text-slate-500">{filtered.length} empresa(s){filtered.length > ROW_LIMIT ? ` — mostrando as ${ROW_LIMIT} mais recentes` : ""}</span>
+      </div>
+
+      {selected.size > 0 ? (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm shadow-sm">
+          <strong className="mr-2 text-blue-900">{selected.size} selecionada(s)</strong>
+          <Button size="sm" disabled={busy} onClick={() => void enqueue(["whatsapp"])} className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"><MessageCircle className="h-4 w-4" /> Fila WhatsApp</Button>
+          <Button size="sm" disabled={busy} onClick={() => void enqueue(["email"])} className="gap-1.5 bg-blue-700 text-white hover:bg-blue-800"><Mail className="h-4 w-4" /> Fila e-mail</Button>
+          <Button size="sm" disabled={busy} onClick={() => void enqueue(["whatsapp", "email"])} variant="outline" className="gap-1.5"><Send className="h-4 w-4" /> Os dois</Button>
+          <Button size="sm" disabled={busy} onClick={() => void discard()} variant="outline" className="gap-1.5 text-red-600"><Trash2 className="h-4 w-4" /> Descartar</Button>
+          <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-xs text-blue-800 hover:underline">Limpar seleção</button>
+        </div>
+      ) : null}
+
+      <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="grid grid-cols-[28px_1.5fr_1fr_120px] items-center gap-3 border-b border-slate-200 px-4 py-3 text-xs font-medium uppercase tracking-wide text-slate-500">
+            <input type="checkbox" checked={allVisibleSelected} onChange={() => setSelected(allVisibleSelected ? new Set() : new Set(visible.map((p) => p.id)))} aria-label="Selecionar todas" />
+            <span>Empresa</span>
+            <span>Contato</span>
+            <span>Situação</span>
+          </div>
+          {prospects === null ? (
+            <div className="p-10 text-center text-sm text-slate-500">Carregando empresas…</div>
+          ) : visible.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">{all.length ? "Nenhuma empresa com esses filtros." : "Nenhuma empresa ainda. Comece em “Buscar no Google Maps”."}</div>
+          ) : (
+            visible.map((p) => (
+              <div key={p.id} className={`grid grid-cols-[28px_1.5fr_1fr_120px] items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50 ${openId === p.id ? "bg-blue-50/60" : ""}`}>
+                <input type="checkbox" checked={selected.has(p.id)} onChange={() => toggle(p.id)} aria-label={`Selecionar ${p.nome}`} />
+                <button type="button" onClick={() => setOpenId(p.id)} className="min-w-0 text-left">
+                  <p className="truncate font-medium text-slate-950">{p.nome}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-500">{[p.categoria, p.cidade && `${p.cidade}${p.uf ? `/${p.uf}` : ""}`].filter(Boolean).join(" · ")}</p>
+                </button>
+                <button type="button" onClick={() => setOpenId(p.id)} className="min-w-0 text-left text-xs">
+                  <p className={`truncate ${p.whatsapp ? "text-emerald-700" : "text-slate-500"}`}>{p.whatsapp ? `WhatsApp ${prettyPhone(p.whatsapp)}` : `Fixo ${prettyPhone(p.telefone)}`}</p>
+                  <p className="mt-0.5 truncate text-slate-400">{p.email ?? "sem e-mail"}</p>
+                </button>
+                <div><StatusPill status={p.status} /></div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          {!open ? (
+            <div className="flex min-h-64 items-center justify-center text-center text-sm text-slate-500">Selecione uma empresa para ver os dados, completar o e-mail e acompanhar os envios.</div>
+          ) : (
+            <ProspectDetail key={open.id} prospect={open} dispatches={dispatches.filter((d) => d.empresa_id === open.id)} catalog={catalog} onChanged={onChanged} onMessage={onMessage} />
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function ProspectDetail({
+  prospect: p, dispatches, catalog, onChanged, onMessage,
+}: {
+  prospect: Prospect;
+  dispatches: Dispatch[];
+  catalog: Catalog[];
+  onChanged: () => Promise<void>;
+  onMessage: (m: string) => void;
+}) {
+  const [email, setEmail] = useState(p.email ?? "");
+  const [notes, setNotes] = useState(p.observacoes ?? "");
+  const [busy, setBusy] = useState(false);
+  const sistema = catalog.find((c) => c.id === p.sistema_id)?.nome ?? null;
+  const closed = ["descartada", "optout"].includes(p.status);
+
+  async function act(fn: () => Promise<unknown>, ok?: string) {
+    setBusy(true);
+    try {
+      await fn();
+      if (ok) onMessage(ok);
+      await onChanged();
+    } catch (e) {
+      onMessage(errorText(e, "Não foi possível concluir."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4 text-sm">
+      <div>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-semibold text-slate-950">{p.nome}</h3>
+          <StatusPill status={p.status} />
+        </div>
+        <p className="mt-0.5 text-xs text-slate-500">{[p.categoria, sistema && `foco: ${sistema}`, `encontrada em ${new Date(p.created_at).toLocaleDateString("pt-BR")}`].filter(Boolean).join(" · ")}</p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {p.google_maps_url ? (
+          <a href={p.google_maps_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"><MapPin className="h-3.5 w-3.5" /> Google Maps</a>
+        ) : null}
+        {p.rede_social ? (
+          <a href={p.rede_social} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"><ExternalLink className="h-3.5 w-3.5" /> Rede social</a>
+        ) : null}
+        {p.whatsapp ? (
+          <a href={`https://wa.me/${p.whatsapp}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"><MessageCircle className="h-3.5 w-3.5" /> Abrir WhatsApp</a>
+        ) : null}
+        {p.lead_id ? (
+          <Link to="/admin/leads" search={{ lead: p.lead_id }} className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"><UserPlus className="h-3.5 w-3.5" /> Ver no funil</Link>
+        ) : null}
+      </div>
+
+      <dl className="space-y-2 text-xs">
+        <div className="flex justify-between gap-3"><dt className="text-slate-500">Telefone</dt><dd className="text-slate-950">{prettyPhone(p.telefone)}{p.whatsapp ? " (celular)" : " (fixo)"}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-slate-500">Endereço</dt><dd className="text-right text-slate-950">{p.endereco ?? "—"}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-slate-500">Google</dt><dd className="inline-flex items-center gap-1 text-slate-950">{p.avaliacao != null ? <><Star className="h-3 w-3 fill-amber-400 text-amber-400" /> {Number(p.avaliacao).toLocaleString("pt-BR")} ({p.total_avaliacoes ?? 0})</> : "sem avaliações"}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-slate-500">Site</dt><dd className="truncate text-slate-950">{p.website ?? "não tem"}</dd></div>
+      </dl>
+
+      <label className="block">
+        <span className="text-xs text-slate-500">E-mail (o Google Maps não informa; confira no Instagram ou no Google)</span>
+        <div className="mt-1 flex gap-2">
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contato@empresa.com.br" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-950 outline-none focus:border-blue-500" />
+          {email.trim() !== (p.email ?? "") ? (
+            <Button size="sm" disabled={busy} onClick={() => void act(() => updateProspect(p.id, { email: email.trim().toLowerCase() || null }), "E-mail salvo.")} className="bg-black text-white hover:bg-slate-900">Salvar</Button>
+          ) : null}
+        </div>
+      </label>
+
+      <label className="block">
+        <span className="text-xs text-slate-500">Anotações</span>
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 min-h-20 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-950 outline-none focus:border-blue-500" />
+      </label>
+      {notes !== (p.observacoes ?? "") ? (
+        <Button size="sm" disabled={busy} onClick={() => void act(() => updateProspect(p.id, { observacoes: notes || null }), "Anotações salvas.")} className="bg-black text-white hover:bg-slate-900">Salvar anotações</Button>
+      ) : null}
+
+      {!closed ? (
+        <div className="grid gap-2">
+          {p.status !== "respondeu" ? (
+            <Button size="sm" disabled={busy} onClick={() => {
+              const nota = window.prompt("Respondeu por onde e o quê? (vai para as anotações do lead)", "Respondeu ao e-mail de prospecção.");
+              if (nota !== null) void act(() => prospecting.toLead(p.id, "contato manual", nota), "Empresa enviada para o funil de Leads.");
+            }} className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"><UserPlus className="h-4 w-4" /> Respondeu: enviar para Leads</Button>
+          ) : null}
+          <div className="grid grid-cols-2 gap-2">
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (window.confirm("Marcar que esta empresa não quer contato? Ela nunca mais recebe envios.")) void act(() => prospecting.optout(p.id)); }} className="gap-1.5"><Ban className="h-4 w-4" /> Não quer contato</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => discardProspects([p.id]))} className="gap-1.5 text-red-600"><Trash2 className="h-4 w-4" /> Descartar</Button>
+          </div>
+        </div>
+      ) : p.status === "descartada" ? (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => updateProspect(p.id, { status: "nova" }))}>Voltar para a prospecção</Button>
+      ) : null}
+
+      <div>
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Envios</p>
+        {dispatches.length === 0 ? (
+          <p className="mt-2 text-xs text-slate-500">Nenhum envio. Selecione a empresa na lista e coloque na fila.</p>
+        ) : (
+          <ul className="mt-2 space-y-2">
+            {dispatches.map((d) => (
+              <li key={d.id} className="rounded-lg border border-slate-200 p-2.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">{d.canal === "whatsapp" ? <MessageCircle className="h-3.5 w-3.5" /> : <Mail className="h-3.5 w-3.5" />} {d.canal === "whatsapp" ? "WhatsApp" : "E-mail"}</span>
+                  <DispatchStatus d={d} />
+                </div>
+                {d.erro ? <p className="mt-1 text-red-600">{d.erro}</p> : null}
+                {d.mensagem ? <p className="mt-1 line-clamp-3 whitespace-pre-line text-slate-500">{d.mensagem}</p> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DispatchStatus({ d }: { d: Dispatch }) {
+  const map = {
+    fila: ["Na fila", "bg-amber-50 text-amber-800"],
+    enviado: [`Enviado ${brDateTime(d.enviado_em)}`, "bg-emerald-50 text-emerald-700"],
+    erro: ["Erro", "bg-red-50 text-red-700"],
+    cancelado: ["Cancelado", "bg-slate-100 text-slate-500"],
+  } as const;
+  const [label, cls] = map[d.status];
+  return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`}>{label}</span>;
+}
+
+/* ---------------------------------- Buscar ---------------------------------- */
+
+function SearchPanel({
+  searches, catalog, onDone, onMessage,
+}: {
+  searches: ProspectSearch[];
+  catalog: Catalog[];
+  onDone: () => Promise<void>;
+  onMessage: (m: string) => void;
+}) {
+  const [termo, setTermo] = useState("");
+  const [cidades, setCidades] = useState("");
+  const [semSite, setSemSite] = useState(true);
+  const [sistemaId, setSistemaId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const list = cidades.split(/[\n;]+/).map((c) => c.trim()).filter(Boolean);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await prospecting.search({ termo, cidades: list, somente_sem_site: semSite, sistema_id: sistemaId || null });
+      onMessage(
+        `Busca concluída: ${r.encontradas} empresa(s) em operação, ${r.novas} nova(s) na lista` +
+          (r.com_site ? `, ${r.com_site} com site${semSite ? " (ignoradas)" : ""}` : "") +
+          (r.duplicadas ? `, ${r.duplicadas} já estavam na lista` : "") +
+          (r.sem_telefone ? `, ${r.sem_telefone} sem telefone` : "") +
+          "." + (r.erro ? ` Parou antes do fim: ${r.erro}` : ""),
+      );
+      await onDone();
+    } catch (err) {
+      onMessage(errorText(err, "Não foi possível buscar."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+      <form onSubmit={submit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <label className="block text-sm font-medium text-slate-700">
+          Tipo de negócio
+          <input required minLength={3} value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="ex.: academia de jiu-jitsu" className={inputClass} />
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          {SEARCH_SUGGESTIONS.map((s) => (
+            <button key={s} type="button" onClick={() => setTermo(s)} className={`rounded-full border px-2.5 py-1 text-xs ${termo === s ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{s}</button>
+          ))}
+        </div>
+        <label className="block text-sm font-medium text-slate-700">
+          Cidades (uma por linha, no formato Cidade/UF — até 30 por busca)
+          <textarea required value={cidades} onChange={(e) => setCidades(e.target.value)} placeholder={"Campinas/SP\nRibeirão Preto/SP"} className={`${inputClass} min-h-28`} />
+        </label>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button type="button" onClick={() => setCidades(CAPITALS.join("\n"))} className="rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 hover:bg-slate-50">Todas as capitais</button>
+          <span className="text-slate-500">{list.length} cidade(s) · {list.length <= 3 ? "até 60 empresas por cidade" : "até 20 empresas por cidade"}</span>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-slate-700">
+            Sistema em foco (opcional)
+            <select value={sistemaId} onChange={(e) => setSistemaId(e.target.value)} className={inputClass}>
+              <option value="">Nenhum (site + gestão)</option>
+              {catalog.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+            </select>
+          </label>
+          <label className="mt-6 flex items-center gap-2 text-sm text-slate-700">
+            <input type="checkbox" checked={semSite} onChange={(e) => setSemSite(e.target.checked)} /> Só empresas sem site próprio
+          </label>
+        </div>
+        <p className="text-xs text-slate-500">Instagram, Facebook e Linktree não contam como site. Empresas sem telefone e fechadas são ignoradas. Cada página de 20 resultados conta como uma busca na cota do Google.</p>
+        <Button type="submit" disabled={busy || termo.trim().length < 3 || !list.length} className="gap-2 bg-blue-700 text-white hover:bg-blue-800">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} {busy ? "Buscando… (pode levar até 1 minuto)" : "Buscar empresas"}
+        </Button>
+      </form>
+
+      <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 className="text-sm font-semibold">Últimas buscas</h3>
+        {searches.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">Nenhuma busca ainda.</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {searches.map((s) => (
+              <li key={s.id} className="border-b border-slate-100 pb-3 text-xs last:border-0">
+                <p className="font-medium text-slate-900">{s.termo}</p>
+                <p className="mt-0.5 truncate text-slate-500" title={s.cidades.join(", ")}>{s.cidades.length > 2 ? `${s.cidades.slice(0, 2).join(", ")} e mais ${s.cidades.length - 2}` : s.cidades.join(", ")}</p>
+                <p className="mt-1 text-slate-500">{s.status === "processando" ? "Em andamento…" : `${s.novas} novas · ${s.encontradas} encontradas · ${s.com_site} com site`} · {brDateTime(s.created_at)}</p>
+                {s.erro ? <p className="mt-1 text-red-600">{s.erro}</p> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+/* ---------------------------------- Envios ---------------------------------- */
+
+function DispatchPanel({
+  dispatches, prospects, onChanged, onMessage,
+}: {
+  dispatches: Dispatch[];
+  prospects: Prospect[];
+  onChanged: () => Promise<void>;
+  onMessage: (m: string) => void;
+}) {
+  const [filter, setFilter] = useState<"todos" | Dispatch["status"]>("fila");
+  const [channel, setChannel] = useState<"todos" | Channel>("todos");
+  const names = useMemo(() => new Map(prospects.map((p) => [p.id, p.nome])), [prospects]);
+  const list = dispatches.filter((d) => (filter === "todos" || d.status === filter) && (channel === "todos" || d.canal === channel));
+  const count = (s: Dispatch["status"]) => dispatches.filter((d) => d.status === s).length;
+
+  async function cancel(id: string) {
+    try {
+      await cancelDispatch(id);
+      await onChanged();
+    } catch (e) {
+      onMessage(errorText(e, "Não foi possível cancelar."));
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        {([["fila", `Na fila (${count("fila")})`], ["enviado", `Enviados (${count("enviado")})`], ["erro", `Com erro (${count("erro")})`], ["cancelado", `Cancelados (${count("cancelado")})`], ["todos", "Todos"]] as const).map(([key, label]) => (
+          <button key={key} type="button" onClick={() => setFilter(key)} className={`rounded-full border px-3 py-1.5 text-xs font-medium ${filter === key ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{label}</button>
+        ))}
+        <select value={channel} onChange={(e) => setChannel(e.target.value as typeof channel)} className="ml-auto rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700" aria-label="Canal">
+          <option value="todos">WhatsApp e e-mail</option>
+          <option value="whatsapp">Só WhatsApp</option>
+          <option value="email">Só e-mail</option>
+        </select>
+      </div>
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        {list.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-500">Nada aqui.</div>
+        ) : (
+          list.slice(0, ROW_LIMIT).map((d) => (
+            <div key={d.id} className="flex flex-col gap-2 border-b border-slate-100 px-5 py-3 text-sm last:border-0 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-slate-950">{names.get(d.empresa_id) ?? "Empresa"}</p>
+                <p className="mt-0.5 truncate text-xs text-slate-500">
+                  {d.canal === "whatsapp" ? `WhatsApp ${prettyPhone(d.destino)}` : `E-mail ${d.destino ?? ""}`} · na fila desde {brDateTime(d.created_at)}
+                </p>
+                {d.erro ? <p className="mt-0.5 text-xs text-red-600">{d.erro}</p> : null}
+              </div>
+              <div className="flex items-center gap-2">
+                <DispatchStatus d={d} />
+                {d.status === "fila" ? <button type="button" onClick={() => void cancel(d.id)} className="text-xs text-slate-500 hover:text-red-600">Cancelar</button> : null}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------- Configurações ------------------------------- */
+
+function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig; onSaved: () => Promise<void>; onMessage: (m: string) => void }) {
+  const [form, setForm] = useState(config);
+  const [busy, setBusy] = useState(false);
+  const [testPhone, setTestPhone] = useState("");
+  const [testEmail, setTestEmail] = useState("");
+  const dirty = JSON.stringify(form) !== JSON.stringify(config);
+  const set = <K extends keyof ProspectConfig>(key: K, value: ProspectConfig[K]) => setForm((f) => ({ ...f, [key]: value }));
+  const example = { nome: "Barbearia do João", cidade: "Campinas", uf: "SP", categoria: "Barbearia" };
+
+  useEffect(() => setForm(config), [config]);
+
+  async function save(patch?: Partial<ProspectConfig>) {
+    setBusy(true);
+    try {
+      const next = { ...form, ...patch };
+      if (next.whatsapp_ativo && !config.whatsapp_ativo && !window.confirm("Ligar o envio automático pelo WhatsApp do suporte? Se muitas pessoas denunciarem as mensagens, o WhatsApp pode bloquear o número — e com ele o atendimento, o assistente virtual e o follow-up do teste. Comece com poucos envios por dia.")) return;
+      const { whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email } = next;
+      await saveProspectConfig({ whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email });
+      onMessage("Configuração salva.");
+      await onSaved();
+    } catch (e) {
+      onMessage(errorText(e, "Não foi possível salvar."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function test(kind: Channel) {
+    setBusy(true);
+    try {
+      if (kind === "whatsapp") await prospecting.testWhatsapp(testPhone);
+      else await prospecting.testEmail(testEmail);
+      onMessage(kind === "whatsapp" ? "Mensagem de teste enviada pelo WhatsApp (modelo salvo)." : "E-mail de teste enviado (modelo salvo).");
+    } catch (e) {
+      onMessage(errorText(e, "O teste falhou."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const number = (key: "limite_whatsapp_dia" | "limite_email_dia" | "intervalo_whatsapp_min" | "intervalo_email_min" | "hora_inicio" | "hora_fim", label: string, min: number, max: number) => (
+    <label className="block text-sm font-medium text-slate-700">
+      {label}
+      <input type="number" min={min} max={max} value={form[key]} onChange={(e) => set(key, Math.max(min, Math.min(max, Number(e.target.value) || min)))} className={inputClass} />
+    </label>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">WhatsApp automático</h3>
+              <p className="mt-1 text-xs text-slate-500">Sai pelo número do suporte (Evolution). A mensagem e as respostas aparecem em /admin › WhatsApp. Quem responder vira lead; quem responder SAIR não recebe mais nada.</p>
+            </div>
+            <button type="button" disabled={busy} onClick={() => void save({ whatsapp_ativo: !config.whatsapp_ativo })} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${config.whatsapp_ativo ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>
+              {config.whatsapp_ativo ? "Ligado" : "Desligado"}
+            </button>
+          </div>
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Risco: mensagens não solicitadas podem ser denunciadas e o WhatsApp pode bloquear o número do suporte. Comece com até 10–20 por dia, intervalos longos e uma mensagem curta e pessoal.
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {number("limite_whatsapp_dia", "Máximo por dia", 0, 200)}
+            {number("intervalo_whatsapp_min", "Intervalo mínimo (min)", 3, 240)}
+          </div>
+          <p className="text-[11px] text-slate-500">O intervalo real varia entre 1× e 2× o mínimo, para não parecer robô. O agendamento roda a cada 5 minutos.</p>
+        </div>
+
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">E-mail automático</h3>
+              <p className="mt-1 text-xs text-slate-500">Sai pela conta do Gmail (SMTP com senha de app), com link para não receber mais. Respostas chegam na caixa do Gmail: marque a empresa como “Respondeu” para levar ao funil.</p>
+            </div>
+            <button type="button" disabled={busy} onClick={() => void save({ email_ativo: !config.email_ativo })} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${config.email_ativo ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>
+              {config.email_ativo ? "Ligado" : "Desligado"}
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {number("limite_email_dia", "Máximo por dia", 0, 400)}
+            {number("intervalo_email_min", "Intervalo mínimo (min)", 1, 240)}
+          </div>
+          <label className="block text-sm font-medium text-slate-700">
+            Nome do remetente
+            <input value={form.remetente_nome} onChange={(e) => set("remetente_nome", e.target.value)} className={inputClass} />
+          </label>
+          <p className="text-[11px] text-slate-500">Conta @gmail.com comum: o Google limita a cerca de 500 e-mails por dia e pode bloquear envios em massa. Mantenha o volume baixo.</p>
+        </div>
+      </div>
+
+      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 className="font-semibold">Quando enviar</h3>
+        <div className="flex flex-wrap gap-2">
+          {WEEKDAYS.map(([day, label]) => {
+            const on = form.dias_semana.includes(day);
+            return (
+              <button key={day} type="button" onClick={() => set("dias_semana", on ? form.dias_semana.filter((d) => d !== day) : [...form.dias_semana, day].sort())} className={`rounded-full border px-3 py-1.5 text-xs font-medium ${on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{label}</button>
+            );
+          })}
+        </div>
+        <div className="grid max-w-md grid-cols-2 gap-3">
+          {number("hora_inicio", "Das (hora)", 0, 23)}
+          {number("hora_fim", "Até (hora)", 1, 24)}
+        </div>
+        <p className="text-[11px] text-slate-500">Horário de Brasília.</p>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 className="font-semibold">Mensagem do WhatsApp</h3>
+          <textarea value={form.modelo_whatsapp} onChange={(e) => set("modelo_whatsapp", e.target.value)} className={`${inputClass} min-h-48 font-mono text-xs`} />
+          <p className="text-[11px] text-slate-500">Variáveis: {TEMPLATE_VARIABLES.join(" ")} · *negrito* e _itálico_ do WhatsApp. Mantenha o “responda SAIR”.</p>
+          <div className="rounded-lg bg-[#e7ffdb] p-3 text-xs whitespace-pre-line text-slate-800">{fillTemplate(form.modelo_whatsapp, example, null)}</div>
+          <div className="flex gap-2">
+            <input value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="Seu WhatsApp com DDD" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <Button size="sm" variant="outline" disabled={busy || dirty || !testPhone} onClick={() => void test("whatsapp")} title={dirty ? "Salve antes de testar" : undefined}>Testar</Button>
+          </div>
+        </div>
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 className="font-semibold">E-mail</h3>
+          <label className="block text-sm font-medium text-slate-700">
+            Assunto
+            <input value={form.assunto_email} onChange={(e) => set("assunto_email", e.target.value)} className={inputClass} />
+          </label>
+          <textarea value={form.modelo_email} onChange={(e) => set("modelo_email", e.target.value)} className={`${inputClass} min-h-40 font-mono text-xs`} />
+          <p className="text-[11px] text-slate-500">Variáveis: {TEMPLATE_VARIABLES.join(" ")}. O rodapé com o link de descadastro é incluído automaticamente.</p>
+          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800">
+            <p className="font-semibold">{fillTemplate(form.assunto_email, example, null)}</p>
+            <p className="mt-2 whitespace-pre-line">{fillTemplate(form.modelo_email, example, null)}</p>
+          </div>
+          <div className="flex gap-2">
+            <input value={testEmail} onChange={(e) => setTestEmail(e.target.value)} placeholder="Seu e-mail" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
+            <Button size="sm" variant="outline" disabled={busy || dirty || !testEmail} onClick={() => void test("email")} title={dirty ? "Salve antes de testar" : undefined}>Testar</Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="sticky bottom-3 flex items-center gap-3">
+        <Button disabled={busy || !dirty} onClick={() => void save()} className="bg-black text-white hover:bg-slate-900">{busy ? "Salvando…" : "Salvar configurações"}</Button>
+        {dirty ? <Button variant="outline" disabled={busy} onClick={() => setForm(config)}>Desfazer</Button> : null}
+        {config.ultimo_resultado ? (
+          <span className="text-xs text-slate-500">Última rodada: WhatsApp {config.ultimo_resultado.whatsapp ?? "—"} · e-mail {config.ultimo_resultado.email ?? "—"}</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
