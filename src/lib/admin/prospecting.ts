@@ -1,7 +1,8 @@
 import { amtSupabase } from "@/integrations/amt-supabase/client";
 
 // Prospecção ativa (/admin › Prospecção): leitura das tabelas prospeccao_* (RLS: admins do Control Center) e as ações
-// da Edge Function prospeccao (busca no Google Maps, fila de envios, testes e o descadastro público).
+// da Edge Function prospeccao (busca no OpenStreetMap ou no Google Maps, importação de lista, fila de envios, testes e o
+// descadastro público).
 
 const PROSPECTING_URL = "https://yqxmxevphdumyuwlvppg.supabase.co/functions/v1/prospeccao";
 
@@ -82,6 +83,7 @@ export type ProspectConfig = {
 
 export type ProspectingStatus = {
   google: boolean;
+  categorias_osm: Array<{ key: string; label: string }>;
   gmail: string | null;
   whatsapp_configurado: boolean;
   whatsapp_conectado: boolean;
@@ -89,6 +91,10 @@ export type ProspectingStatus = {
   enviados_hoje: { whatsapp: number; email: number };
   dentro_do_horario: boolean;
 };
+
+export type SearchSource = "osm" | "google";
+export type SearchResult = { busca_id: string; encontradas: number; novas: number; com_site: number; duplicadas: number; sem_telefone: number; erro: string | null };
+export type ImportRow = { nome: string; telefone?: string; whatsapp?: string; email?: string; cidade?: string; uf?: string; categoria?: string; instagram?: string; site?: string; endereco?: string };
 
 export const PROSPECT_STATUS: Array<{ key: ProspectStatus; label: string; className: string }> = [
   { key: "nova", label: "Nova", className: "bg-blue-50 text-blue-700" },
@@ -139,8 +145,10 @@ async function call<T>(action: string, body: Record<string, unknown> = {}): Prom
 
 export const prospecting = {
   status: () => call<ProspectingStatus>("status"),
-  search: (input: { termo: string; cidades: string[]; somente_sem_site: boolean; sistema_id: string | null }) =>
-    call<{ busca_id: string; encontradas: number; novas: number; com_site: number; duplicadas: number; sem_telefone: number; erro: string | null }>("buscar", input),
+  search: (input: { fonte: SearchSource; termo: string; categoria: string | null; cidades: string[]; somente_sem_site: boolean; sistema_id: string | null }) =>
+    call<SearchResult>("buscar", input),
+  importList: (linhas: ImportRow[], origem: string, sistema_id: string | null) =>
+    call<SearchResult & { ignoradas: number }>("importar", { linhas, origem, sistema_id }),
   enqueue: (ids: string[], canais: Channel[]) =>
     call<{ na_fila: number; sem_contato: number; ja_enviado: number; bloqueadas: number }>("enfileirar", { ids, canais }),
   runNow: () => call<{ whatsapp: string; email: string; respostas: { verificadas: number; responderam: number; sair: number } }>("processar"),
@@ -213,4 +221,69 @@ export function fillTemplate(template: string, p: { nome: string; cidade: string
 export function prettyPhone(d: string | null) {
   const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(d ?? "");
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : d ? `+${d}` : "—";
+}
+
+/* ------------------------------ Importar lista ------------------------------ */
+
+// Cabeçalhos aceitos (sem acento, minúsculos) → campo da importação.
+const IMPORT_HEADERS: Array<[keyof ImportRow, RegExp]> = [
+  ["nome", /^(nome|empresa|razao social|nome fantasia|estabelecimento|negocio|title|name)/],
+  ["whatsapp", /^(whatsapp|whats|zap|celular|cel)/],
+  ["telefone", /^(telefone|fone|tel|phone|contato)/],
+  ["email", /^(e-?mail|mail)/],
+  ["cidade", /^(cidade|municipio|city)/],
+  ["uf", /^(uf|estado|state)$/],
+  ["categoria", /^(categoria|segmento|ramo|tipo|category)/],
+  ["instagram", /^(instagram|insta|ig)/],
+  ["site", /^(site|website|url)/],
+  ["endereco", /^(endereco|address|logradouro)/],
+];
+
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+function splitLine(line: string, sep: string): string[] {
+  if (sep === "\t") return line.split("\t");
+  const out: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (quoted && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else quoted = !quoted;
+    } else if (ch === sep && !quoted) {
+      out.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+/**
+ * Lê o texto colado de uma planilha (Google Planilhas/Excel copiam com tabulação) ou um CSV (vírgula ou ponto e
+ * vírgula). A 1ª linha precisa ter os títulos das colunas: nome, telefone/whatsapp, e-mail, cidade, uf, categoria...
+ */
+export function parseImport(text: string): { rows: ImportRow[]; columns: string[]; error: string | null } {
+  const lines = text.replace(/\r/g, "").split("\n").filter((l) => l.trim());
+  if (lines.length < 2) return { rows: [], columns: [], error: "Cole a planilha com a linha de títulos e ao menos uma empresa." };
+  const first = lines[0];
+  const sep = first.includes("\t") ? "\t" : (first.match(/;/g)?.length ?? 0) > (first.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const headers = splitLine(first, sep).map(plain);
+  const map = headers.map((h) => IMPORT_HEADERS.find(([, re]) => re.test(h))?.[0] ?? null);
+  if (!map.includes("nome")) return { rows: [], columns: [], error: "Não achei a coluna do nome. A 1ª linha precisa ter os títulos (ex.: nome, telefone, cidade, uf)." };
+  if (!map.some((k) => k === "telefone" || k === "whatsapp" || k === "email")) return { rows: [], columns: [], error: "Inclua uma coluna de telefone, WhatsApp ou e-mail." };
+  const rows: ImportRow[] = [];
+  for (const line of lines.slice(1)) {
+    const cells = splitLine(line, sep);
+    const row: ImportRow = { nome: "" };
+    map.forEach((key, i) => {
+      const v = (cells[i] ?? "").trim();
+      if (key && v && !row[key]) row[key] = v;
+    });
+    if (row.nome) rows.push(row);
+  }
+  return { rows, columns: map.filter(Boolean) as string[], error: rows.length ? null : "Nenhuma linha com nome." };
 }

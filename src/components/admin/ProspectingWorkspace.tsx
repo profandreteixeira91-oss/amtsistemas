@@ -9,15 +9,16 @@ import { amtSupabase } from "@/integrations/amt-supabase/client";
 import { timeAgo } from "@/lib/admin/monitor";
 import {
   CAPITALS, PROSPECT_STATUS, SEARCH_SUGGESTIONS, TEMPLATE_VARIABLES, WEEKDAYS, cancelDispatch, discardProspects, fillTemplate,
-  loadProspecting, prettyPhone, prospecting, saveProspectConfig, updateProspect,
-  type Channel, type Dispatch, type Prospect, type ProspectConfig, type ProspectSearch, type ProspectingStatus,
+  loadProspecting, parseImport, prettyPhone, prospecting, saveProspectConfig, updateProspect,
+  type Channel, type Dispatch, type Prospect, type ProspectConfig, type ProspectSearch, type ProspectingStatus, type SearchResult,
+  type SearchSource,
 } from "@/lib/admin/prospecting";
 
-// Prospecção ativa: busca no Google Maps de empresas sem site próprio, primeiro contato automático por WhatsApp
-// (número do suporte) e e-mail (Gmail), e quem responde vai para o funil de Leads. A fila sai pelo cron a cada 5 min,
-// só com o canal ligado, no horário e dentro dos limites configurados.
+// Prospecção ativa: empresas sem site próprio (busca no OpenStreetMap ou no Google Maps, ou lista importada), primeiro
+// contato automático por WhatsApp (número do suporte) e e-mail (Gmail), e quem responde vai para o funil de Leads. A fila
+// sai pelo cron a cada 5 min, só com o canal ligado, no horário e dentro dos limites configurados.
 
-type Tab = "empresas" | "buscar" | "envios" | "config";
+type Tab = "empresas" | "buscar" | "importar" | "envios" | "config";
 type Catalog = { id: string; nome: string };
 
 const REFRESH_MS = 60000;
@@ -115,19 +116,19 @@ export function ProspectingWorkspace() {
     ["Responderam", String(counts.replied), counts.rate === null ? "Nenhum contato feito ainda" : `${counts.rate}% das contatadas`],
   ];
 
-  const tabs: Array<[Tab, string]> = [["empresas", "Empresas"], ["buscar", "Buscar no Google Maps"], ["envios", "Envios"], ["config", "Configurações"]];
+  const tabs: Array<[Tab, string]> = [["empresas", "Empresas"], ["buscar", "Buscar empresas"], ["importar", "Importar lista"], ["envios", "Envios"], ["config", "Configurações"]];
 
   return (
     <section className="space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="text-lg font-semibold">Prospecção</h2>
-          <p className="mt-1 text-sm text-slate-500">Empresas sem site encontradas no Google Maps e o primeiro contato por WhatsApp e e-mail. Quem responde vai para Leads.</p>
+          <p className="mt-1 text-sm text-slate-500">Empresas sem site (busca no mapa ou lista importada) e o primeiro contato por WhatsApp e e-mail. Quem responde vai para Leads.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {status ? (
             <>
-              <Check ok={status.google} label="Google Maps" detail={status.google ? "Chave configurada" : "Falta o segredo GOOGLE_PLACES_API_KEY"} />
+              <Check ok label={status.google ? "OpenStreetMap + Google" : "OpenStreetMap"} detail={status.google ? "Busca grátis no OpenStreetMap e no Google Maps (chave configurada)" : "Busca grátis no OpenStreetMap. O Google Maps entra quando o segredo GOOGLE_PLACES_API_KEY for cadastrado."} />
               <Check ok={status.whatsapp_conectado} label="WhatsApp" detail={status.whatsapp_conectado ? `Instância ${status.instancia} conectada` : "WhatsApp do suporte desconectado ou não configurado"} />
               <Check ok={!!status.gmail} label="Gmail" detail={status.gmail ?? "Faltam os segredos GMAIL_USER e GMAIL_APP_PASSWORD"} />
             </>
@@ -175,7 +176,9 @@ export function ProspectingWorkspace() {
       {tab === "empresas" ? (
         <ProspectsPanel prospects={prospects} dispatches={dispatches} catalog={catalog} onChanged={refresh} onMessage={setMessage} />
       ) : tab === "buscar" ? (
-        <SearchPanel searches={searches} catalog={catalog} onDone={async () => { await refresh(); setTab("empresas"); }} onMessage={setMessage} />
+        <SearchPanel status={status} searches={searches} catalog={catalog} onDone={async () => { await refresh(); setTab("empresas"); }} onMessage={setMessage} />
+      ) : tab === "importar" ? (
+        <ImportPanel catalog={catalog} onDone={async () => { await refresh(); setTab("empresas"); }} onMessage={setMessage} />
       ) : tab === "envios" ? (
         <DispatchPanel dispatches={dispatches} prospects={all} onChanged={refresh} onMessage={setMessage} />
       ) : config ? (
@@ -307,7 +310,7 @@ function ProspectsPanel({
           {prospects === null ? (
             <div className="p-10 text-center text-sm text-slate-500">Carregando empresas…</div>
           ) : visible.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">{all.length ? "Nenhuma empresa com esses filtros." : "Nenhuma empresa ainda. Comece em “Buscar no Google Maps”."}</div>
+            <div className="p-10 text-center text-sm text-slate-500">{all.length ? "Nenhuma empresa com esses filtros." : "Nenhuma empresa ainda. Comece em “Buscar empresas” ou “Importar lista”."}</div>
           ) : (
             visible.map((p) => (
               <div key={p.id} className={`grid grid-cols-[28px_1.5fr_1fr_120px] items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-0 hover:bg-slate-50 ${openId === p.id ? "bg-blue-50/60" : ""}`}>
@@ -469,33 +472,44 @@ function DispatchStatus({ d }: { d: Dispatch }) {
 
 /* ---------------------------------- Buscar ---------------------------------- */
 
+function resultMessage(r: SearchResult, semSite: boolean, prefix: string) {
+  return (
+    `${prefix}: ${r.encontradas} empresa(s), ${r.novas} nova(s) na lista` +
+    (r.com_site ? `, ${r.com_site} com site${semSite ? " (ignoradas)" : ""}` : "") +
+    (r.duplicadas ? `, ${r.duplicadas} já estavam na lista` : "") +
+    (r.sem_telefone ? `, ${r.sem_telefone} sem telefone nem e-mail` : "") +
+    "." + (r.erro ? ` Atenção: ${r.erro}` : "")
+  );
+}
+
 function SearchPanel({
-  searches, catalog, onDone, onMessage,
+  status, searches, catalog, onDone, onMessage,
 }: {
+  status: ProspectingStatus | null;
   searches: ProspectSearch[];
   catalog: Catalog[];
   onDone: () => Promise<void>;
   onMessage: (m: string) => void;
 }) {
+  const google = status?.google ?? false;
+  const categories = status?.categorias_osm ?? [];
+  const [fonte, setFonte] = useState<SearchSource>("osm");
+  const [categoria, setCategoria] = useState("");
   const [termo, setTermo] = useState("");
   const [cidades, setCidades] = useState("");
   const [semSite, setSemSite] = useState(true);
   const [sistemaId, setSistemaId] = useState("");
   const [busy, setBusy] = useState(false);
+  const maxCities = fonte === "osm" ? 10 : 30;
   const list = cidades.split(/[\n;]+/).map((c) => c.trim()).filter(Boolean);
+  const ready = list.length > 0 && (fonte === "google" ? termo.trim().length >= 3 : !!categoria || termo.trim().length >= 3);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await prospecting.search({ termo, cidades: list, somente_sem_site: semSite, sistema_id: sistemaId || null });
-      onMessage(
-        `Busca concluída: ${r.encontradas} empresa(s) em operação, ${r.novas} nova(s) na lista` +
-          (r.com_site ? `, ${r.com_site} com site${semSite ? " (ignoradas)" : ""}` : "") +
-          (r.duplicadas ? `, ${r.duplicadas} já estavam na lista` : "") +
-          (r.sem_telefone ? `, ${r.sem_telefone} sem telefone` : "") +
-          "." + (r.erro ? ` Parou antes do fim: ${r.erro}` : ""),
-      );
+      const r = await prospecting.search({ fonte, termo: termo.trim(), categoria: fonte === "osm" ? categoria || null : null, cidades: list.slice(0, maxCities), somente_sem_site: semSite, sistema_id: sistemaId || null });
+      onMessage(resultMessage(r, semSite, "Busca concluída"));
       await onDone();
     } catch (err) {
       onMessage(errorText(err, "Não foi possível buscar."));
@@ -507,22 +521,64 @@ function SearchPanel({
   return (
     <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
       <form onSubmit={submit} className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <label className="block text-sm font-medium text-slate-700">
-          Tipo de negócio
-          <input required minLength={3} value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="ex.: academia de jiu-jitsu" className={inputClass} />
-        </label>
-        <div className="flex flex-wrap gap-1.5">
-          {SEARCH_SUGGESTIONS.map((s) => (
-            <button key={s} type="button" onClick={() => setTermo(s)} className={`rounded-full border px-2.5 py-1 text-xs ${termo === s ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{s}</button>
-          ))}
+        <div>
+          <p className="text-sm font-medium text-slate-700">Onde buscar</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {([
+              ["osm", "OpenStreetMap", "Grátis. Cobertura menor: muitos negócios pequenos não estão no mapa ou estão sem telefone."],
+              ["google", "Google Maps", google ? "Cobertura maior. Cada página de 20 resultados conta na cota do Google." : "Indisponível: falta a chave do Google (GOOGLE_PLACES_API_KEY)."],
+            ] as const).map(([key, label, detail]) => (
+              <button
+                key={key}
+                type="button"
+                disabled={key === "google" && !google}
+                onClick={() => setFonte(key)}
+                className={`rounded-lg border p-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${fonte === key ? "border-blue-600 bg-blue-50" : "border-slate-200 hover:bg-slate-50"}`}
+              >
+                <span className="text-sm font-semibold text-slate-900">{label}</span>
+                <span className="mt-0.5 block text-xs text-slate-500">{detail}</span>
+              </button>
+            ))}
+          </div>
         </div>
+
+        {fonte === "osm" ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-medium text-slate-700">
+              Categoria
+              <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className={inputClass}>
+                <option value="">Todas (exige parte do nome)</option>
+                {categories.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm font-medium text-slate-700">
+              Nome contém (opcional)
+              <input value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="ex.: jiu, barbearia, pizzaria" className={inputClass} />
+            </label>
+          </div>
+        ) : (
+          <>
+            <label className="block text-sm font-medium text-slate-700">
+              Tipo de negócio
+              <input value={termo} onChange={(e) => setTermo(e.target.value)} placeholder="ex.: academia de jiu-jitsu" className={inputClass} />
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {SEARCH_SUGGESTIONS.map((s) => (
+                <button key={s} type="button" onClick={() => setTermo(s)} className={`rounded-full border px-2.5 py-1 text-xs ${termo === s ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{s}</button>
+              ))}
+            </div>
+          </>
+        )}
+
         <label className="block text-sm font-medium text-slate-700">
-          Cidades (uma por linha, no formato Cidade/UF — até 30 por busca)
-          <textarea required value={cidades} onChange={(e) => setCidades(e.target.value)} placeholder={"Campinas/SP\nRibeirão Preto/SP"} className={`${inputClass} min-h-28`} />
+          Cidades (uma por linha, no formato Cidade/UF — até {maxCities} por busca)
+          <textarea value={cidades} onChange={(e) => setCidades(e.target.value)} placeholder={"Campinas/SP\nRibeirão Preto/SP"} className={`${inputClass} min-h-28`} />
         </label>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <button type="button" onClick={() => setCidades(CAPITALS.join("\n"))} className="rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 hover:bg-slate-50">Todas as capitais</button>
-          <span className="text-slate-500">{list.length} cidade(s) · {list.length <= 3 ? "até 60 empresas por cidade" : "até 20 empresas por cidade"}</span>
+          <span className={list.length > maxCities ? "text-amber-700" : "text-slate-500"}>
+            {list.length} cidade(s){list.length > maxCities ? ` — só as ${maxCities} primeiras entram nesta busca` : ""}
+          </span>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm font-medium text-slate-700">
@@ -536,14 +592,17 @@ function SearchPanel({
             <input type="checkbox" checked={semSite} onChange={(e) => setSemSite(e.target.checked)} /> Só empresas sem site próprio
           </label>
         </div>
-        <p className="text-xs text-slate-500">Instagram, Facebook e Linktree não contam como site. Empresas sem telefone e fechadas são ignoradas. Cada página de 20 resultados conta como uma busca na cota do Google.</p>
-        <Button type="submit" disabled={busy || termo.trim().length < 3 || !list.length} className="gap-2 bg-blue-700 text-white hover:bg-blue-800">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} {busy ? "Buscando… (pode levar até 1 minuto)" : "Buscar empresas"}
+        <p className="text-xs text-slate-500">
+          Instagram, Facebook e Linktree não contam como site. Entram só empresas com telefone ou e-mail, sem repetir quem já está na lista.
+          {fonte === "osm" ? " No OpenStreetMap, empresa “sem site” às vezes só não tem o site cadastrado no mapa." : ""}
+        </p>
+        <Button type="submit" disabled={busy || !ready} className="gap-2 bg-blue-700 text-white hover:bg-blue-800">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} {busy ? "Buscando… (pode levar até 2 minutos)" : "Buscar empresas"}
         </Button>
       </form>
 
       <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h3 className="text-sm font-semibold">Últimas buscas</h3>
+        <h3 className="text-sm font-semibold">Últimas buscas e importações</h3>
         {searches.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">Nenhuma busca ainda.</p>
         ) : (
@@ -551,12 +610,107 @@ function SearchPanel({
             {searches.map((s) => (
               <li key={s.id} className="border-b border-slate-100 pb-3 text-xs last:border-0">
                 <p className="font-medium text-slate-900">{s.termo}</p>
-                <p className="mt-0.5 truncate text-slate-500" title={s.cidades.join(", ")}>{s.cidades.length > 2 ? `${s.cidades.slice(0, 2).join(", ")} e mais ${s.cidades.length - 2}` : s.cidades.join(", ")}</p>
+                {s.cidades.length ? (
+                  <p className="mt-0.5 truncate text-slate-500" title={s.cidades.join(", ")}>{s.cidades.length > 2 ? `${s.cidades.slice(0, 2).join(", ")} e mais ${s.cidades.length - 2}` : s.cidades.join(", ")}</p>
+                ) : null}
                 <p className="mt-1 text-slate-500">{s.status === "processando" ? "Em andamento…" : `${s.novas} novas · ${s.encontradas} encontradas · ${s.com_site} com site`} · {brDateTime(s.created_at)}</p>
                 {s.erro ? <p className="mt-1 text-red-600">{s.erro}</p> : null}
               </li>
             ))}
           </ul>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+/* ------------------------------ Importar lista ------------------------------ */
+
+const IMPORT_EXAMPLE = "nome\twhatsapp\temail\tcidade\tuf\tcategoria\tinstagram\nBarbearia do João\t(19) 99999-0000\t\tCampinas\tSP\tBarbearia\t@barbeariadojoao";
+
+function ImportPanel({ catalog, onDone, onMessage }: { catalog: Catalog[]; onDone: () => Promise<void>; onMessage: (m: string) => void }) {
+  const [text, setText] = useState("");
+  const [origem, setOrigem] = useState("");
+  const [sistemaId, setSistemaId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const parsed = useMemo(() => (text.trim() ? parseImport(text) : null), [text]);
+
+  async function readFile(file: File) {
+    if (!/\.(csv|txt|tsv)$/i.test(file.name)) {
+      onMessage("Envie um arquivo .csv (no Excel/Google Planilhas: Arquivo › Fazer download › CSV) ou cole as linhas no quadro.");
+      return;
+    }
+    setText(await file.text());
+    if (!origem) setOrigem(file.name.replace(/\.[^.]+$/, ""));
+  }
+
+  async function submit() {
+    if (!parsed?.rows.length) return;
+    setBusy(true);
+    try {
+      const r = await prospecting.importList(parsed.rows.slice(0, 2000), origem.trim(), sistemaId || null);
+      onMessage(resultMessage(r, false, "Importação concluída"));
+      setText("");
+      await onDone();
+    } catch (e) {
+      onMessage(errorText(e, "Não foi possível importar."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div>
+          <h3 className="font-semibold">Colar da planilha ou subir CSV</h3>
+          <p className="mt-1 text-xs text-slate-500">Selecione as células na planilha (com a linha de títulos), copie e cole aqui. Colunas reconhecidas: nome, whatsapp/celular, telefone, e-mail, cidade, uf, categoria, instagram, site, endereço.</p>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={IMPORT_EXAMPLE} className={`${inputClass} min-h-56 font-mono text-xs`} />
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
+            Escolher arquivo .csv
+            <input type="file" accept=".csv,.txt,.tsv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void readFile(f); e.target.value = ""; }} />
+          </label>
+          <button type="button" onClick={() => setText(IMPORT_EXAMPLE)} className="text-xs text-blue-700 hover:underline">Ver exemplo</button>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-sm font-medium text-slate-700">
+            De onde veio a lista (opcional)
+            <input value={origem} onChange={(e) => setOrigem(e.target.value)} placeholder="ex.: feira de franquias, indicação" className={inputClass} />
+          </label>
+          <label className="block text-sm font-medium text-slate-700">
+            Sistema em foco (opcional)
+            <select value={sistemaId} onChange={(e) => setSistemaId(e.target.value)} className={inputClass}>
+              <option value="">Nenhum (site + gestão)</option>
+              {catalog.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+            </select>
+          </label>
+        </div>
+        <Button disabled={busy || !parsed?.rows.length} onClick={() => void submit()} className="gap-2 bg-blue-700 text-white hover:bg-blue-800">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {busy ? "Importando…" : parsed?.rows.length ? `Importar ${Math.min(parsed.rows.length, 2000)} empresa(s)` : "Importar"}
+        </Button>
+      </div>
+
+      <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 className="text-sm font-semibold">Prévia</h3>
+        {!parsed ? (
+          <p className="mt-3 text-sm text-slate-500">Cole a lista para conferir aqui antes de importar.</p>
+        ) : parsed.error ? (
+          <p className="mt-3 text-sm text-red-600">{parsed.error}</p>
+        ) : (
+          <>
+            <p className="mt-2 text-xs text-slate-500">{parsed.rows.length} linha(s) · colunas: {parsed.columns.join(", ")}{parsed.rows.length > 2000 ? " · só as 2.000 primeiras entram" : ""}</p>
+            <ul className="mt-3 space-y-2">
+              {parsed.rows.slice(0, 8).map((r, i) => (
+                <li key={i} className="rounded-lg border border-slate-100 p-2 text-xs">
+                  <p className="font-medium text-slate-900">{r.nome}</p>
+                  <p className="text-slate-500">{[r.whatsapp || r.telefone, r.email, r.cidade && `${r.cidade}${r.uf ? `/${r.uf}` : ""}`].filter(Boolean).join(" · ") || "sem contato"}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-[11px] text-slate-500">Linhas sem telefone nem e-mail, e contatos que já estão na lista, são ignorados. Celular com 9 dígitos vira WhatsApp automaticamente.</p>
+          </>
         )}
       </aside>
     </div>

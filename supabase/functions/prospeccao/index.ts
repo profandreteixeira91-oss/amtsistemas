@@ -4,8 +4,9 @@ import nodemailer from "npm:nodemailer@6.9.16";
 
 // Prospecção ativa do Control Center (/admin › Prospecção).
 //
-// - Busca: Google Places (Text Search) com a chave própria da AMT, por termo e cidade/UF. Guarda as empresas em
-//   operação, com foco nas que não têm site próprio (Instagram/Facebook/linktree não contam como site).
+// - Busca: OpenStreetMap (Overpass, grátis, por categoria e cidade/UF) ou Google Places (Text Search, com a chave
+//   própria da AMT, quando houver), e importação de lista (colada ou CSV). Guarda as empresas com telefone ou e-mail,
+//   com foco nas que não têm site próprio (Instagram/Facebook/linktree não contam como site), sem repetir telefone/e-mail.
 // - Primeiro contato: um envio por canal e empresa, pela fila (prospeccao_envios). O cron (a cada 5 min) manda no
 //   máximo 1 WhatsApp e 1 e-mail por rodada, só com o canal ligado, nos dias/horário configurados, dentro do limite
 //   diário e com intervalo aleatório entre envios (intervalo configurado × 1 a 2).
@@ -21,7 +22,7 @@ import nodemailer from "npm:nodemailer@6.9.16";
 //   Público: POST { action: "sair", token } — página amtsistemas.com.br/descadastro (link dos e-mails).
 //
 // Segredos (npx supabase secrets set --project-ref yqxmxevphdumyuwlvppg):
-//   GOOGLE_PLACES_API_KEY                 — chave do Google Cloud com a Places API (New) ativada
+//   GOOGLE_PLACES_API_KEY                 — opcional; chave do Google Cloud com a Places API (New) ativada
 //   GMAIL_USER, GMAIL_APP_PASSWORD        — conta @gmail.com e a senha de app (Conta Google › Segurança › Senhas de app)
 //   EVOLUTION_API_URL, EVOLUTION_API_KEY  — já usados pelo admin-monitor
 //   SUPPORT_WHATSAPP_INSTANCE             — opcional; padrão amt-suporte
@@ -147,6 +148,103 @@ async function sistemaNome(sb: SupabaseClient, id: string | null): Promise<strin
   return (data?.nome as string | undefined) ?? null;
 }
 
+const SOCIAL_RE = /(instagram\.com|facebook\.com|fb\.com|linktr\.ee|wa\.me|whatsapp\.com|linkedin\.com|tiktok\.com|youtube\.com|google\.com|business\.site|goo\.gl|bit\.ly|ifood\.com\.br|beacons\.ai)/i;
+
+/** "Cidade/UF" ou "Cidade - UF". */
+function parseCity(raw: string): { cidade: string; uf: string | null } | null {
+  const m = /^(.+?)\s*(?:\/|-|,)\s*([A-Za-z]{2})$/.exec(raw.trim());
+  if (m) return { cidade: m[1].trim(), uf: m[2].toUpperCase() };
+  return raw.trim().length >= 2 ? { cidade: raw.trim(), uf: null } : null;
+}
+
+type City = { cidade: string; uf: string | null };
+
+/** Empresa vinda de qualquer fonte (Google, OpenStreetMap ou lista importada), antes de gravar. */
+type Candidate = {
+  /** Identificador único da fonte: id do Google, "osm:node/123" ou "lista:tel:55..." */
+  key: string;
+  nome: string;
+  categoria: string | null;
+  endereco: string | null;
+  cidade: string | null;
+  uf: string | null;
+  telefone: string | null;
+  whatsapp?: string | null;
+  email: string | null;
+  site: string | null;
+  social: string | null;
+  mapsUrl: string | null;
+  avaliacao?: number | null;
+  totalAvaliacoes?: number | null;
+};
+
+type Counters = { encontradas: number; novas: number; com_site: number; duplicadas: number; sem_telefone: number };
+const zeroCount = (): Counters => ({ encontradas: 0, novas: 0, com_site: 0, duplicadas: 0, sem_telefone: 0 });
+
+/**
+ * Grava as empresas: separa quem tem site próprio, exige telefone ou e-mail e não repete empresa já existente
+ * (mesmo identificador da fonte ou o mesmo telefone/e-mail vindo de outra fonte).
+ */
+async function saveCandidates(
+  sb: SupabaseClient, buscaId: string, list: Candidate[], opts: { somenteSemSite: boolean; sistemaId: string | null }, count: Counters,
+) {
+  const rows: Record<string, unknown>[] = [];
+  const seen = new Set<string>();
+  for (const c of list) {
+    if (seen.has(c.key)) continue;
+    seen.add(c.key);
+    count.encontradas++;
+    const site = c.site && !SOCIAL_RE.test(c.site) ? c.site : null;
+    const social = c.social ?? (c.site && SOCIAL_RE.test(c.site) ? c.site : null);
+    if (site) {
+      count.com_site++;
+      if (opts.somenteSemSite) continue;
+    }
+    const telefone = normalizePhone(c.telefone);
+    const whatsapp = normalizePhone(c.whatsapp) ?? (isMobile(telefone) ? telefone : null);
+    const email = normalizeEmail(c.email);
+    if (!telefone && !whatsapp && !email) {
+      count.sem_telefone++;
+      continue;
+    }
+    rows.push({
+      busca_id: buscaId, sistema_id: opts.sistemaId, google_place_id: c.key, nome: c.nome.slice(0, 200), categoria: c.categoria,
+      endereco: c.endereco, cidade: c.cidade, uf: c.uf, telefone: telefone ?? whatsapp, whatsapp, email,
+      website: site, rede_social: social, tem_site: !!site, google_maps_url: c.mapsUrl,
+      avaliacao: c.avaliacao ?? null, total_avaliacoes: c.totalAvaliacoes ?? null,
+    });
+  }
+  if (!rows.length) return;
+
+  // Mesmo telefone ou e-mail já na lista (de outra fonte ou busca): não duplica.
+  const phones = [...new Set(rows.flatMap((r) => [r.telefone, r.whatsapp]).filter(Boolean) as string[])];
+  const emails = [...new Set(rows.map((r) => r.email).filter(Boolean) as string[])];
+  const known = new Set<string>();
+  for (let i = 0; i < phones.length; i += 200) {
+    const part = phones.slice(i, i + 200);
+    const [{ data: a }, { data: b }] = await Promise.all([
+      sb.from("prospeccao_empresas").select("telefone").in("telefone", part),
+      sb.from("prospeccao_empresas").select("whatsapp").in("whatsapp", part),
+    ]);
+    for (const r of a ?? []) known.add(r.telefone);
+    for (const r of b ?? []) known.add(r.whatsapp);
+  }
+  for (let i = 0; i < emails.length; i += 200) {
+    const { data } = await sb.from("prospeccao_empresas").select("email").in("email", emails.slice(i, i + 200));
+    for (const r of data ?? []) known.add(r.email);
+  }
+  const fresh = rows.filter((r) => ![r.telefone, r.whatsapp, r.email].some((v) => v && known.has(v as string)));
+  count.duplicadas += rows.length - fresh.length;
+  for (let i = 0; i < fresh.length; i += 200) {
+    const part = fresh.slice(i, i + 200);
+    const { data: inserted, error } = await sb.from("prospeccao_empresas")
+      .upsert(part, { onConflict: "google_place_id", ignoreDuplicates: true }).select("id");
+    if (error) throw new Error(error.message);
+    count.novas += inserted?.length ?? 0;
+    count.duplicadas += part.length - (inserted?.length ?? 0);
+  }
+}
+
 /* ------------------------------- Google Places ------------------------------- */
 
 type Place = {
@@ -171,7 +269,7 @@ const FIELD_MASK = [
 
 async function placesSearch(textQuery: string, pageToken?: string): Promise<{ places: Place[]; next: string | null }> {
   const key = Deno.env.get("GOOGLE_PLACES_API_KEY") ?? "";
-  if (!key) throw new HttpError(503, "Busca no Google não configurada (segredo GOOGLE_PLACES_API_KEY).");
+  if (!key) throw new HttpError(503, "Busca no Google não configurada (segredo GOOGLE_PLACES_API_KEY). Use o OpenStreetMap.");
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
     headers: { "content-type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FIELD_MASK },
@@ -183,88 +281,227 @@ async function placesSearch(textQuery: string, pageToken?: string): Promise<{ pl
   return { places: body.places ?? [], next: body.nextPageToken ?? null };
 }
 
-const SOCIAL_RE = /(instagram\.com|facebook\.com|fb\.com|linktr\.ee|wa\.me|whatsapp\.com|linkedin\.com|tiktok\.com|youtube\.com|google\.com|business\.site|goo\.gl|bit\.ly|ifood\.com\.br|beacons\.ai)/i;
-
-/** "Cidade/UF" ou "Cidade - UF". */
-function parseCity(raw: string): { cidade: string; uf: string | null } | null {
-  const m = /^(.+?)\s*(?:\/|-|,)\s*([A-Za-z]{2})$/.exec(raw.trim());
-  if (m) return { cidade: m[1].trim(), uf: m[2].toUpperCase() };
-  return raw.trim().length >= 2 ? { cidade: raw.trim(), uf: null } : null;
+async function googleCity(termo: string, c: City, pages: number): Promise<Candidate[]> {
+  const out: Candidate[] = [];
+  let token: string | undefined;
+  for (let page = 0; page < pages; page++) {
+    const { places, next } = await placesSearch(`${termo} em ${c.cidade}${c.uf ? ` ${c.uf}` : ""}`, token);
+    for (const p of places) {
+      if (!p.id || (p.businessStatus && p.businessStatus !== "OPERATIONAL")) continue;
+      out.push({
+        key: p.id, nome: p.displayName?.text ?? "Sem nome", categoria: p.primaryTypeDisplayName?.text ?? null,
+        endereco: p.formattedAddress ?? null, cidade: c.cidade, uf: c.uf,
+        telefone: p.nationalPhoneNumber ?? p.internationalPhoneNumber ?? null, email: null,
+        site: p.websiteUri ?? null, social: null, mapsUrl: p.googleMapsUri ?? null,
+        avaliacao: p.rating ?? null, totalAvaliacoes: p.userRatingCount ?? null,
+      });
+    }
+    if (!next) break;
+    token = next;
+  }
+  return out;
 }
 
+/* ------------------------------- OpenStreetMap ------------------------------- */
+
+// Busca grátis (Overpass API, sem chave). Cobertura menor que a do Google: muitos negócios pequenos não estão no
+// mapa ou estão sem telefone, e a ausência do site no mapa não garante que a empresa não tenha um.
+const OVERPASS_URLS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+];
+const OSM_MAX_CITIES = 10;
+const OSM_MAX_PER_CITY = 400;
+
+/** Categorias → filtros de etiquetas do OpenStreetMap (manter as chaves iguais a OSM_CATEGORIES no painel). */
+const OSM_CATEGORIES: Record<string, { label: string; filters: string[] }> = {
+  artes_marciais: { label: "Artes marciais e lutas", filters: ['["sport"~"martial_arts|judo|karate|taekwondo|jiu|bjj|boxing|muay|kickboxing|mma|capoeira|wrestling|kung_fu"]', '["amenity"="dojo"]', '["leisure"="sports_centre"]["name"~"jiu|jitsu|judô|judo|karat|muay|luta|fight|boxe|taekwon|dojo|kung|mma",i]'] },
+  academias: { label: "Academias e estúdios", filters: ['["leisure"="fitness_centre"]', '["leisure"="sports_centre"]["sport"~"fitness|yoga|pilates|crossfit"]'] },
+  beleza: { label: "Salões, barbearias e estética", filters: ['["shop"~"^(hairdresser|beauty|cosmetics|massage|tattoo)$"]'] },
+  pet: { label: "Pet shops e veterinárias", filters: ['["shop"="pet"]', '["amenity"="veterinary"]', '["shop"="pet_grooming"]'] },
+  alimentacao: { label: "Restaurantes, lanchonetes e cafés", filters: ['["amenity"~"^(restaurant|fast_food|cafe|bar|pub|ice_cream)$"]'] },
+  padarias: { label: "Padarias, mercados e açougues", filters: ['["shop"~"^(bakery|supermarket|convenience|butcher|greengrocer|deli|confectionery)$"]'] },
+  saude: { label: "Clínicas, dentistas e saúde", filters: ['["amenity"~"^(clinic|dentist|doctors)$"]', '["healthcare"~"^(physiotherapist|psychotherapist|alternative|optometrist|podiatrist|speech_therapist|nutrition_counselling)$"]'] },
+  hospedagem: { label: "Pousadas e hotéis", filters: ['["tourism"~"^(guest_house|hotel|hostel|motel|apartment)$"]'] },
+  automotivo: { label: "Oficinas e autopeças", filters: ['["shop"~"^(car_repair|motorcycle_repair|tyres|car_parts|motorcycle)$"]', '["amenity"="car_wash"]'] },
+  lojas: { label: "Lojas de roupas e calçados", filters: ['["shop"~"^(clothes|shoes|boutique|fashion_accessories|sports)$"]'] },
+  servicos: { label: "Escolas, cursos e serviços", filters: ['["amenity"~"^(school|language_school|music_school|driving_school|prep_school|training)$"]', '["office"~"^(accountant|lawyer|estate_agent|insurance)$"]'] },
+};
+
+const quoteOsm = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function osmQuery(c: City, categoria: string | null, nome: string | null): string {
+  const area = c.uf
+    ? `area["ISO3166-2"="BR-${c.uf}"]->.uf;\nrel["boundary"="administrative"]["admin_level"="8"]["name"="${quoteOsm(c.cidade)}"](area.uf);`
+    : `area["ISO3166-1"="BR"]["admin_level"="2"]->.uf;\nrel["boundary"="administrative"]["admin_level"="8"]["name"="${quoteOsm(c.cidade)}"](area.uf);`;
+  const nameFilter = nome ? `["name"~"${quoteOsm(escapeRegex(nome))}",i]` : "";
+  const filters = categoria
+    ? OSM_CATEGORIES[categoria].filters.map((f) => `${f}${nameFilter}`)
+    : ["shop", "amenity", "leisure", "craft", "office", "tourism", "healthcare"].map((k) => `["${k}"]${nameFilter}`);
+  return `[out:json][timeout:60];\n${area}\nmap_to_area->.c;\n(\n${filters.map((f) => `  nwr${f}(area.c);`).join("\n")}\n);\nout center tags ${OSM_MAX_PER_CITY};`;
+}
+
+/**
+ * Os servidores públicos do Overpass vivem lotados (502/504 na hora): tenta cada um e, se todos recusarem rápido,
+ * faz mais uma rodada depois de alguns segundos.
+ */
+async function overpass(query: string): Promise<any[]> {
+  let last = "OpenStreetMap indisponível.";
+  const started = Date.now();
+  for (let round = 0; round < 2; round++) {
+    if (round > 0) {
+      if (Date.now() - started > 20_000) break;
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+    for (const url of OVERPASS_URLS) {
+      // Limite da função: não começa outra tentativa depois de 80 s.
+      if (Date.now() - started > 80_000) break;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "AMT-Sistemas-Prospeccao/1.0 (+https://amtsistemas.com.br)" },
+          body: `data=${encodeURIComponent(query)}`,
+          signal: AbortSignal.timeout(45_000),
+        });
+        if (res.ok) {
+          const data = (await res.json().catch(() => null)) as { elements?: any[] } | null;
+          if (data) return data.elements ?? [];
+          last = "OpenStreetMap devolveu uma resposta inválida.";
+          continue;
+        }
+        await res.body?.cancel();
+        last = [429, 502, 503, 504].includes(res.status)
+          ? "Os servidores gratuitos do OpenStreetMap estão ocupados agora. Tente de novo em alguns minutos."
+          : `OpenStreetMap: HTTP ${res.status}`;
+      } catch (err) {
+        last = (err as Error)?.name === "TimeoutError" ? "OpenStreetMap demorou demais. Tente de novo ou com menos cidades." : String((err as Error)?.message ?? err);
+      }
+    }
+  }
+  throw new HttpError(502, last);
+}
+
+const OSM_KIND: Record<string, string> = {
+  hairdresser: "Cabeleireiro/barbearia", beauty: "Estética", fitness_centre: "Academia", sports_centre: "Centro esportivo",
+  dojo: "Dojo", pet: "Pet shop", veterinary: "Veterinária", restaurant: "Restaurante", fast_food: "Lanchonete", cafe: "Café",
+  bar: "Bar", bakery: "Padaria", supermarket: "Mercado", convenience: "Conveniência", clinic: "Clínica", dentist: "Dentista",
+  doctors: "Consultório", guest_house: "Pousada", hotel: "Hotel", hostel: "Hostel", car_repair: "Oficina", clothes: "Loja de roupas",
+};
+
+async function osmCity(c: City, categoria: string | null, nome: string | null): Promise<Candidate[]> {
+  const elements = await overpass(osmQuery(c, categoria, nome));
+  const out: Candidate[] = [];
+  for (const el of elements) {
+    const t = (el.tags ?? {}) as Record<string, string>;
+    if (!t.name || t.disused === "yes" || t["disused:shop"] || t["disused:amenity"]) continue;
+    const kind = t.shop ?? t.amenity ?? t.leisure ?? t.tourism ?? t.healthcare ?? t.office ?? t.craft ?? null;
+    const sport = t.sport ? ` · ${t.sport.replace(/_/g, " ")}` : "";
+    const street = [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(", ");
+    const insta = t["contact:instagram"] ?? t.instagram ?? null;
+    out.push({
+      key: `osm:${el.type}/${el.id}`,
+      nome: t.name,
+      categoria: kind ? `${OSM_KIND[kind] ?? kind.replace(/_/g, " ")}${sport}` : null,
+      endereco: [street, t["addr:suburb"], t["addr:city"] ?? c.cidade].filter(Boolean).join(" · ") || null,
+      cidade: c.cidade, uf: c.uf,
+      telefone: (t.phone ?? t["contact:phone"] ?? t["contact:mobile"] ?? t.mobile ?? "").split(/[;,]/)[0] || null,
+      whatsapp: (t["contact:whatsapp"] ?? t.whatsapp ?? "").split(/[;,]/)[0] || null,
+      email: t.email ?? t["contact:email"] ?? null,
+      site: t.website ?? t["contact:website"] ?? t.url ?? null,
+      social: insta ? (insta.startsWith("http") ? insta : `https://instagram.com/${insta.replace(/^@/, "")}`) : (t["contact:facebook"] ?? t.facebook ?? null),
+      mapsUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
+    });
+  }
+  return out;
+}
+
+/* --------------------------------- Buscas --------------------------------- */
+
 async function search(sb: SupabaseClient, userId: string, body: Record<string, unknown>) {
+  const fonte = body.fonte === "google" ? "google" : "osm";
+  const categoria = typeof body.categoria === "string" && body.categoria in OSM_CATEGORIES ? body.categoria : null;
   const termo = str(body.termo, 120);
-  if (termo.length < 3) throw new HttpError(400, "Informe o tipo de negócio (ex.: barbearia, academia de jiu-jitsu).");
+  if (fonte === "google" && termo.length < 3) throw new HttpError(400, "Informe o tipo de negócio (ex.: barbearia, academia de jiu-jitsu).");
+  if (fonte === "osm" && !categoria && termo.length < 3) throw new HttpError(400, "Escolha uma categoria ou digite parte do nome.");
+  const maxCities = fonte === "osm" ? OSM_MAX_CITIES : MAX_CITIES;
   const cidades = (Array.isArray(body.cidades) ? body.cidades : [])
     .map((c) => parseCity(String(c ?? "")))
-    .filter((c): c is { cidade: string; uf: string | null } => !!c)
-    .slice(0, MAX_CITIES);
+    .filter((c): c is City => !!c)
+    .slice(0, maxCities);
   if (!cidades.length) throw new HttpError(400, "Informe ao menos uma cidade (ex.: Campinas/SP).");
-  const somenteSemSite = body.somente_sem_site !== false;
-  const sistemaId = typeof body.sistema_id === "string" && UUID_RE.test(body.sistema_id) ? body.sistema_id : null;
-  // Até 3 páginas (60 empresas) por cidade quando são poucas cidades; 1 página quando são muitas.
-  const pages = cidades.length <= 3 ? 3 : 1;
+  const opts = { somenteSemSite: body.somente_sem_site !== false, sistemaId: typeof body.sistema_id === "string" && UUID_RE.test(body.sistema_id) ? body.sistema_id : null };
+  const label = fonte === "osm"
+    ? `[OpenStreetMap] ${[categoria && OSM_CATEGORIES[categoria].label, termo && `nome: ${termo}`].filter(Boolean).join(" · ")}`
+    : termo;
 
   const { data: busca, error } = await sb.from("prospeccao_buscas").insert({
-    termo, cidades: cidades.map((c) => (c.uf ? `${c.cidade}/${c.uf}` : c.cidade)), sistema_id: sistemaId,
-    somente_sem_site: somenteSemSite, criado_por: userId,
+    termo: label, cidades: cidades.map((c) => (c.uf ? `${c.cidade}/${c.uf}` : c.cidade)), sistema_id: opts.sistemaId,
+    somente_sem_site: opts.somenteSemSite, criado_por: userId,
   }).select("id").single();
   if (error || !busca) throw new Error(error?.message ?? "Não foi possível registrar a busca.");
 
-  const count = { encontradas: 0, novas: 0, com_site: 0, duplicadas: 0, sem_telefone: 0 };
-  const seen = new Set<string>();
+  const count = zeroCount();
+  const started = Date.now();
   let failure: string | null = null;
+  let feitas = 0;
   try {
     for (const c of cidades) {
-      let token: string | undefined;
-      for (let page = 0; page < pages; page++) {
-        const { places, next } = await placesSearch(`${termo} em ${c.cidade}${c.uf ? ` ${c.uf}` : ""}`, token);
-        const rows = [];
-        for (const p of places) {
-          if (!p.id || seen.has(p.id)) continue;
-          seen.add(p.id);
-          if (p.businessStatus && p.businessStatus !== "OPERATIONAL") continue;
-          count.encontradas++;
-          const site = p.websiteUri ?? null;
-          const temSite = !!site && !SOCIAL_RE.test(site);
-          if (temSite) {
-            count.com_site++;
-            if (somenteSemSite) continue;
-          }
-          const telefone = normalizePhone(p.nationalPhoneNumber ?? p.internationalPhoneNumber);
-          if (!telefone) {
-            count.sem_telefone++;
-            continue;
-          }
-          rows.push({
-            busca_id: busca.id, sistema_id: sistemaId, google_place_id: p.id,
-            nome: (p.displayName?.text ?? "Sem nome").slice(0, 200),
-            categoria: p.primaryTypeDisplayName?.text ?? null,
-            endereco: p.formattedAddress ?? null, cidade: c.cidade, uf: c.uf,
-            telefone, whatsapp: isMobile(telefone) ? telefone : null,
-            website: temSite ? site : null, rede_social: !temSite ? site : null, tem_site: temSite,
-            google_maps_url: p.googleMapsUri ?? null, avaliacao: p.rating ?? null, total_avaliacoes: p.userRatingCount ?? null,
-          });
-        }
-        if (rows.length) {
-          const { data: inserted, error: insErr } = await sb.from("prospeccao_empresas")
-            .upsert(rows, { onConflict: "google_place_id", ignoreDuplicates: true }).select("id");
-          if (insErr) throw new Error(insErr.message);
-          count.novas += inserted?.length ?? 0;
-          count.duplicadas += rows.length - (inserted?.length ?? 0);
-        }
-        if (!next) break;
-        token = next;
+      // Deixa folga para gravar o resultado antes do limite de tempo da função.
+      if (Date.now() - started > 100_000) {
+        failure = `Tempo esgotado: ${feitas} de ${cidades.length} cidades. Busque as restantes em seguida.`;
+        break;
       }
+      const list = fonte === "google"
+        ? await googleCity(termo, c, cidades.length <= 3 ? 3 : 1)
+        : await osmCity(c, categoria, termo || null);
+      await saveCandidates(sb, busca.id, list, opts, count);
+      feitas++;
     }
   } catch (err) {
     failure = err instanceof Error ? err.message : String(err);
   }
   await sb.from("prospeccao_buscas").update({
-    ...count, status: failure ? "erro" : "concluida", erro: failure, finished_at: new Date().toISOString(),
+    ...count, status: failure && !feitas ? "erro" : "concluida", erro: failure, finished_at: new Date().toISOString(),
   }).eq("id", busca.id);
-  if (failure && count.encontradas === 0) throw new HttpError(502, failure);
+  if (failure && count.encontradas === 0 && !feitas) throw new HttpError(502, failure);
   return { busca_id: busca.id, ...count, erro: failure };
+}
+
+/** Lista colada ou planilha (CSV) do painel: até 2.000 linhas já separadas em colunas. */
+async function importList(sb: SupabaseClient, userId: string, body: Record<string, unknown>) {
+  const rows = (Array.isArray(body.linhas) ? body.linhas : []).slice(0, 2000) as Record<string, unknown>[];
+  if (!rows.length) throw new HttpError(400, "Nenhuma linha para importar.");
+  const opts = { somenteSemSite: false, sistemaId: typeof body.sistema_id === "string" && UUID_RE.test(body.sistema_id) ? body.sistema_id : null };
+  const origem = str(body.origem, 80) || "lista importada";
+  const list: Candidate[] = [];
+  for (const r of rows) {
+    const nome = str(r.nome, 200);
+    if (nome.length < 2) continue;
+    const telefone = normalizePhone(str(r.telefone, 40));
+    const whatsapp = normalizePhone(str(r.whatsapp, 40));
+    const email = normalizeEmail(str(r.email, 200));
+    const city = parseCity(str(r.cidade, 120) + (str(r.uf, 2) ? `/${str(r.uf, 2)}` : ""));
+    const id = (whatsapp ?? telefone) ? `tel:${whatsapp ?? telefone}` : email ? `email:${email}` : `nome:${nome.toLowerCase()}|${city?.cidade.toLowerCase() ?? ""}`;
+    const site = str(r.site, 300) || null;
+    const insta = str(r.instagram, 200);
+    list.push({
+      key: `lista:${id}`, nome, categoria: str(r.categoria, 120) || null, endereco: str(r.endereco, 300) || null,
+      cidade: city?.cidade ?? null, uf: city?.uf ?? null, telefone, whatsapp, email,
+      site, social: insta ? (insta.startsWith("http") ? insta : `https://instagram.com/${insta.replace(/^@/, "")}`) : null,
+      mapsUrl: null,
+    });
+  }
+  const { data: busca, error } = await sb.from("prospeccao_buscas").insert({
+    termo: `[Importação] ${origem}`, cidades: [...new Set(list.map((c) => (c.uf ? `${c.cidade}/${c.uf}` : c.cidade)).filter(Boolean) as string[])].slice(0, 50),
+    sistema_id: opts.sistemaId, somente_sem_site: false, criado_por: userId,
+  }).select("id").single();
+  if (error || !busca) throw new Error(error?.message ?? "Não foi possível registrar a importação.");
+  const count = zeroCount();
+  await saveCandidates(sb, busca.id, list, opts, count);
+  await sb.from("prospeccao_buscas").update({ ...count, status: "concluida", finished_at: new Date().toISOString() }).eq("id", busca.id);
+  return { busca_id: busca.id, ...count, ignoradas: rows.length - list.length };
 }
 
 /* ---------------------------------- Fila ---------------------------------- */
@@ -619,6 +856,7 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
       const evolution = evolutionConfig();
       return {
         google: !!Deno.env.get("GOOGLE_PLACES_API_KEY"),
+        categorias_osm: Object.entries(OSM_CATEGORIES).map(([key, c]) => ({ key, label: c.label })),
         gmail: gmailConfig()?.user ?? null,
         whatsapp_configurado: !!evolution,
         whatsapp_conectado: evolution ? await whatsappConnected() : false,
@@ -629,6 +867,8 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
     }
     case "buscar":
       return await search(sb, userId, body);
+    case "importar":
+      return await importList(sb, userId, body);
     case "enfileirar":
       return await enqueue(sb, userId, body);
     case "processar":
