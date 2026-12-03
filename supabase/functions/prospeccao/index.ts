@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
-import { aiConfigured, analyze, inspectSite, type Messages } from "./ia.ts";
+import { aiKeyStatus, analyze, inspectSite, type Messages } from "./ia.ts";
 
 // Prospecção ativa do Control Center (/admin › Prospecção).
 //
@@ -1094,9 +1094,11 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
   switch (action) {
     case "status": {
       const evolution = evolutionConfig();
+      const ia = await aiKeyStatus();
       return {
         google: !!Deno.env.get("GOOGLE_PLACES_API_KEY"),
-        ia: aiConfigured(),
+        ia: ia.ok,
+        ia_erro: ia.erro,
         categorias_osm: Object.entries(OSM_CATEGORIES).map(([key, c]) => ({ key, label: c.label })),
         gmail: gmailConfig()?.user ?? null,
         whatsapp_configurado: !!evolution,

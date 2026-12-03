@@ -132,7 +132,7 @@ export function ProspectingWorkspace() {
             <>
               <Check ok label={status.google ? "OpenStreetMap + Google" : "OpenStreetMap"} detail={status.google ? "Busca grátis no OpenStreetMap e no Google Maps (chave configurada)" : "Busca grátis no OpenStreetMap. O Google Maps entra quando o segredo GOOGLE_PLACES_API_KEY for cadastrado."} />
               <Check ok={status.whatsapp_conectado} label="WhatsApp" detail={status.whatsapp_conectado ? `Instância ${status.instancia} conectada` : "WhatsApp do suporte desconectado ou não configurado"} />
-              <Check ok={status.ia} label="IA" detail={status.ia ? "OpenAI configurada para as análises e mensagens" : "Falta o segredo OPENAI_API_KEY"} />
+              <Check ok={status.ia} label="IA" detail={status.ia ? "OpenAI funcionando para as análises e mensagens" : status.ia_erro ?? "Falta o segredo OPENAI_API_KEY"} />
               <Check ok={!!status.gmail} label="Gmail" detail={status.gmail ?? "Faltam os segredos GMAIL_USER e GMAIL_APP_PASSWORD"} />
             </>
           ) : null}
@@ -146,6 +146,19 @@ export function ProspectingWorkspace() {
         <div className="flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
           <span>{message}</span>
           <button type="button" onClick={() => setMessage("")} aria-label="Fechar" className="text-slate-400 hover:text-slate-700"><X className="h-4 w-4" /></button>
+        </div>
+      ) : null}
+
+      {status && !status.ia ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">A IA está fora do ar: as mensagens personalizadas não podem ser geradas.</p>
+          <p className="mt-1">{status.ia_erro ?? "Falta o segredo OPENAI_API_KEY."}</p>
+          {config?.exigir_personalizada ? (
+            <p className="mt-1">
+              Com “Só enviar mensagens personalizadas” ligado (Configurações), nenhuma empresa entra na fila enquanto isso. Renove a chave
+              ou desligue essa opção para enviar o Modelo geral.
+            </p>
+          ) : null}
         </div>
       ) : null}
 
@@ -247,7 +260,13 @@ function ProspectsPanel({
           (r.sem_contato ? ` ${r.sem_contato} sem ${canais.length === 1 ? (canais[0] === "whatsapp" ? "WhatsApp" : "e-mail") : "o contato do canal"}.` : "") +
           (r.ja_enviado ? ` ${r.ja_enviado} já tinham envio nesse canal.` : "") +
           (r.bloqueadas ? ` ${r.bloqueadas} bloqueada(s) (descartada, respondeu, sem interesse ou pediu para sair).` : "") +
-          (r.sem_mensagem ? ` ${r.sem_mensagem} sem mensagem personalizada: gere as mensagens antes (botão “Gerar mensagens (IA)”).` : ""),
+          (r.sem_mensagem
+            ? ` ${r.sem_mensagem} sem mensagem personalizada: ${
+                iaReady
+                  ? "gere as mensagens antes (botão “Gerar mensagens (IA)”)."
+                  : "a IA está fora do ar (veja o aviso no topo); renove a chave da OpenAI ou desligue “Só enviar mensagens personalizadas” em Configurações."
+              }`
+            : ""),
       );
       setSelected(new Set());
       await onChanged();

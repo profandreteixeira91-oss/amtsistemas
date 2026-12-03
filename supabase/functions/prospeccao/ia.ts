@@ -184,6 +184,48 @@ const FALLBACK_MODELS = ["gpt-4.1-mini", "gpt-4o-mini", "gpt-5-mini"];
 
 export const aiConfigured = () => !!(Deno.env.get("OPENAI_API_KEY") ?? "").trim();
 
+/** Erro da OpenAI em português, com o que fazer (chave vencida/inválida, sem crédito). */
+function friendlyOpenAiError(status: number, message: string): string {
+  if (/expired/i.test(message)) {
+    return "A chave da OpenAI (OPENAI_API_KEY) venceu. Crie outra em platform.openai.com/api-keys e troque o segredo no Supabase (Edge Functions › Secrets).";
+  }
+  if (status === 401 || /invalid_api_key|incorrect api key/i.test(message)) {
+    return "A chave da OpenAI (OPENAI_API_KEY) é inválida. Confira o segredo no Supabase (Edge Functions › Secrets).";
+  }
+  if (status === 429 && /quota|billing|insufficient/i.test(message)) {
+    return "A conta da OpenAI está sem crédito. Adicione saldo em platform.openai.com (Billing).";
+  }
+  return `OpenAI: ${message}`;
+}
+
+let keyCheck: { at: number; ok: boolean; erro: string | null } | null = null;
+
+/**
+ * A chave da OpenAI funciona de fato? Consulta gratuita (lista de modelos), guardada por 10 minutos.
+ * Antes o painel só via se o segredo existia e mostrava "IA" verde com a chave vencida.
+ */
+export async function aiKeyStatus(): Promise<{ ok: boolean; erro: string | null }> {
+  if (!aiConfigured()) return { ok: false, erro: "Falta o segredo OPENAI_API_KEY no Supabase (Edge Functions › Secrets)." };
+  if (keyCheck && Date.now() - keyCheck.at < 10 * 60_000) return { ok: keyCheck.ok, erro: keyCheck.erro };
+  try {
+    const res = await fetch("https://api.openai.com/v1/models", {
+      headers: { authorization: `Bearer ${(Deno.env.get("OPENAI_API_KEY") ?? "").trim()}` },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (res.ok) {
+      await res.body?.cancel();
+      keyCheck = { at: Date.now(), ok: true, erro: null };
+    } else {
+      const body = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: string } };
+      keyCheck = { at: Date.now(), ok: false, erro: friendlyOpenAiError(res.status, `${body.error?.code ?? ""} ${body.error?.message ?? `HTTP ${res.status}`}`) };
+    }
+  } catch {
+    // Falha de rede momentânea: não guarda, tenta de novo na próxima consulta.
+    return { ok: false, erro: "Não foi possível falar com a OpenAI agora. Tente de novo em instantes." };
+  }
+  return { ok: keyCheck.ok, erro: keyCheck.erro };
+}
+
 async function chat(model: string, system: string, user: string): Promise<{ ok: true; text: string } | { ok: false; status: number; message: string }> {
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -229,7 +271,8 @@ export async function analyze(facts: Facts, assinatura: string): Promise<{ analy
       lastError = r.message;
       // Modelo inexistente/sem acesso: tenta o próximo. Outros erros (chave, cota) param aqui.
       if (r.status === 404 || /model/i.test(r.message)) continue;
-      throw new Error(`OpenAI: ${r.message}`.slice(0, 300));
+      keyCheck = null;
+      throw new Error(friendlyOpenAiError(r.status, r.message).slice(0, 300));
     }
     let data: Record<string, unknown>;
     try {

@@ -128,6 +128,8 @@ export type ProspectConfig = {
 export type ProspectingStatus = {
   google: boolean;
   ia: boolean;
+  /** Por que a IA não está funcionando (chave vencida, inválida, sem crédito…). */
+  ia_erro?: string | null;
   categorias_osm: Array<{ key: string; label: string }>;
   gmail: string | null;
   whatsapp_configurado: boolean;
