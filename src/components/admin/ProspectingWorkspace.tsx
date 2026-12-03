@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  Ban, CheckCircle2, CircleAlert, ExternalLink, Loader2, Mail, MapPin, MessageCircle, Play, Search, Send, Star, Trash2, UserPlus, X,
+  Ban, CheckCircle2, CircleAlert, ExternalLink, Loader2, Mail, MapPin, MessageCircle, Play, Search, Send, Sparkles, Star, Trash2, UserPlus, X,
 } from "lucide-react";
+
+import { ProspectIntelligenceSheet } from "@/components/admin/ProspectIntelligence";
 
 import { Button } from "@/components/ui/button";
 import { amtSupabase } from "@/integrations/amt-supabase/client";
 import { timeAgo } from "@/lib/admin/monitor";
 import {
-  CAPITALS, PROSPECT_STATUS, SEARCH_SUGGESTIONS, TEMPLATE_VARIABLES, WEEKDAYS, cancelDispatch, discardProspects, fillTemplate,
+  CAPITALS, CLOSED_PROSPECT, OPPORTUNITY, PROSPECT_STATUS, SEARCH_SUGGESTIONS, STAGE_LABEL, TEMPLATE_VARIABLES, WEEKDAYS, cancelDispatch, discardProspects, fillTemplate,
   loadProspecting, parseImport, prettyPhone, prospecting, saveProspectConfig, updateProspect,
   type Channel, type Dispatch, type Prospect, type ProspectConfig, type ProspectSearch, type ProspectingStatus, type SearchResult,
   type SearchSource,
@@ -130,6 +132,7 @@ export function ProspectingWorkspace() {
             <>
               <Check ok label={status.google ? "OpenStreetMap + Google" : "OpenStreetMap"} detail={status.google ? "Busca grátis no OpenStreetMap e no Google Maps (chave configurada)" : "Busca grátis no OpenStreetMap. O Google Maps entra quando o segredo GOOGLE_PLACES_API_KEY for cadastrado."} />
               <Check ok={status.whatsapp_conectado} label="WhatsApp" detail={status.whatsapp_conectado ? `Instância ${status.instancia} conectada` : "WhatsApp do suporte desconectado ou não configurado"} />
+              <Check ok={status.ia} label="IA" detail={status.ia ? "OpenAI configurada para as análises e mensagens" : "Falta o segredo OPENAI_API_KEY"} />
               <Check ok={!!status.gmail} label="Gmail" detail={status.gmail ?? "Faltam os segredos GMAIL_USER e GMAIL_APP_PASSWORD"} />
             </>
           ) : null}
@@ -174,7 +177,7 @@ export function ProspectingWorkspace() {
       </div>
 
       {tab === "empresas" ? (
-        <ProspectsPanel prospects={prospects} dispatches={dispatches} catalog={catalog} onChanged={refresh} onMessage={setMessage} />
+        <ProspectsPanel prospects={prospects} dispatches={dispatches} catalog={catalog} iaReady={status?.ia ?? false} onChanged={refresh} onMessage={setMessage} />
       ) : tab === "buscar" ? (
         <SearchPanel status={status} searches={searches} catalog={catalog} onDone={async () => { await refresh(); setTab("empresas"); }} onMessage={setMessage} />
       ) : tab === "importar" ? (
@@ -193,14 +196,17 @@ export function ProspectingWorkspace() {
 /* --------------------------------- Empresas --------------------------------- */
 
 function ProspectsPanel({
-  prospects, dispatches, catalog, onChanged, onMessage,
+  prospects, dispatches, catalog, iaReady, onChanged, onMessage,
 }: {
   prospects: Prospect[] | null;
   dispatches: Dispatch[];
   catalog: Catalog[];
+  iaReady: boolean;
   onChanged: () => Promise<void>;
   onMessage: (m: string) => void;
 }) {
+  const [opportunity, setOpportunity] = useState("");
+  const [progress, setProgress] = useState<{ done: number; total: number; failed: number } | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ativas");
   const [uf, setUf] = useState("");
@@ -215,8 +221,9 @@ function ProspectsPanel({
   const filtered = all.filter((p) => {
     const term = search.trim().toLowerCase();
     const text = [p.nome, p.categoria, p.cidade, p.endereco, p.telefone, p.email].join(" ").toLowerCase();
-    const statusOk = status === "todas" || (status === "ativas" ? !["descartada", "optout"].includes(p.status) : p.status === status);
-    return statusOk && (!uf || p.uf === uf) && (!onlyWhatsapp || p.whatsapp) && (!onlyEmail || p.email) && (!term || text.includes(term));
+    const statusOk = status === "todas" || (status === "ativas" ? !CLOSED_PROSPECT.includes(p.status) : p.status === status);
+    const opportunityOk = !opportunity || (opportunity === "sem" ? !p.oportunidade : p.oportunidade === opportunity);
+    return statusOk && opportunityOk && (!uf || p.uf === uf) && (!onlyWhatsapp || p.whatsapp) && (!onlyEmail || p.email) && (!term || text.includes(term));
   });
   const visible = filtered.slice(0, ROW_LIMIT);
   const open = all.find((p) => p.id === openId) ?? null;
@@ -239,7 +246,8 @@ function ProspectsPanel({
         `${r.na_fila} envio(s) na fila.` +
           (r.sem_contato ? ` ${r.sem_contato} sem ${canais.length === 1 ? (canais[0] === "whatsapp" ? "WhatsApp" : "e-mail") : "o contato do canal"}.` : "") +
           (r.ja_enviado ? ` ${r.ja_enviado} já tinham envio nesse canal.` : "") +
-          (r.bloqueadas ? ` ${r.bloqueadas} bloqueada(s) (descartada, respondeu ou pediu para sair).` : ""),
+          (r.bloqueadas ? ` ${r.bloqueadas} bloqueada(s) (descartada, respondeu, sem interesse ou pediu para sair).` : "") +
+          (r.sem_mensagem ? ` ${r.sem_mensagem} sem mensagem personalizada: gere as mensagens antes (botão “Gerar mensagens (IA)”).` : ""),
       );
       setSelected(new Set());
       await onChanged();
@@ -248,6 +256,30 @@ function ProspectsPanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Análise + mensagens para as selecionadas, uma de cada vez (até 30 por vez). */
+  async function generateSelected() {
+    const ids = [...selected].slice(0, 30);
+    const already = all.filter((p) => ids.includes(p.id) && p.mensagens).length;
+    if (already && !window.confirm(`${already} das selecionadas já têm mensagens. Gerar de novo substitui a análise e o que foi editado. Continuar?`)) return;
+    setBusy(true);
+    let failed = 0;
+    let lastError = "";
+    setProgress({ done: 0, total: ids.length, failed: 0 });
+    for (let i = 0; i < ids.length; i++) {
+      try {
+        await prospecting.analyze(ids[i]);
+      } catch (e) {
+        failed++;
+        lastError = errorText(e, "erro");
+      }
+      setProgress({ done: i + 1, total: ids.length, failed });
+    }
+    setProgress(null);
+    setBusy(false);
+    onMessage(`Mensagens geradas para ${ids.length - failed} de ${ids.length} empresa(s).${failed ? ` Falharam ${failed}: ${lastError}` : ""}${selected.size > 30 ? " Só as 30 primeiras foram processadas." : ""}`);
+    await onChanged();
   }
 
   async function discard() {
@@ -280,6 +312,13 @@ function ProspectsPanel({
           <option value="">Todas as UFs</option>
           {ufs.map((u) => <option key={u} value={u}>{u}</option>)}
         </select>
+        <select value={opportunity} onChange={(e) => setOpportunity(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-950" aria-label="Oportunidade">
+          <option value="">Toda oportunidade</option>
+          <option value="alta">Oportunidade alta ({all.filter((p) => p.oportunidade === "alta").length})</option>
+          <option value="media">Oportunidade média ({all.filter((p) => p.oportunidade === "media").length})</option>
+          <option value="baixa">Oportunidade baixa ({all.filter((p) => p.oportunidade === "baixa").length})</option>
+          <option value="sem">Sem análise ({all.filter((p) => !p.oportunidade).length})</option>
+        </select>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {([["Com WhatsApp", onlyWhatsapp, setOnlyWhatsapp], ["Com e-mail", onlyEmail, setOnlyEmail]] as const).map(([label, on, set]) => (
@@ -291,6 +330,9 @@ function ProspectsPanel({
       {selected.size > 0 ? (
         <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm shadow-sm">
           <strong className="mr-2 text-blue-900">{selected.size} selecionada(s)</strong>
+          <Button size="sm" disabled={busy || !iaReady} onClick={() => void generateSelected()} className="gap-1.5 bg-violet-700 text-white hover:bg-violet-800" title={iaReady ? "Análise comercial e mensagens personalizadas pela IA" : "IA não configurada (OPENAI_API_KEY)"}>
+            {progress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {progress ? `Gerando ${progress.done}/${progress.total}…` : "Gerar mensagens (IA)"}
+          </Button>
           <Button size="sm" disabled={busy} onClick={() => void enqueue(["whatsapp"])} className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"><MessageCircle className="h-4 w-4" /> Fila WhatsApp</Button>
           <Button size="sm" disabled={busy} onClick={() => void enqueue(["email"])} className="gap-1.5 bg-blue-700 text-white hover:bg-blue-800"><Mail className="h-4 w-4" /> Fila e-mail</Button>
           <Button size="sm" disabled={busy} onClick={() => void enqueue(["whatsapp", "email"])} variant="outline" className="gap-1.5"><Send className="h-4 w-4" /> Os dois</Button>
@@ -323,7 +365,10 @@ function ProspectsPanel({
                   <p className={`truncate ${p.whatsapp ? "text-emerald-700" : "text-slate-500"}`}>{p.whatsapp ? `WhatsApp ${prettyPhone(p.whatsapp)}` : `Fixo ${prettyPhone(p.telefone)}`}</p>
                   <p className="mt-0.5 truncate text-slate-400">{p.email ?? "sem e-mail"}</p>
                 </button>
-                <div><StatusPill status={p.status} /></div>
+                <div className="flex flex-col items-start gap-1">
+                  <StatusPill status={p.status} />
+                  {p.oportunidade ? <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium ${OPPORTUNITY[p.oportunidade].className}`}>{OPPORTUNITY[p.oportunidade].label.replace("Oportunidade ", "")}</span> : null}
+                </div>
               </div>
             ))
           )}
@@ -333,7 +378,7 @@ function ProspectsPanel({
           {!open ? (
             <div className="flex min-h-64 items-center justify-center text-center text-sm text-slate-500">Selecione uma empresa para ver os dados, completar o e-mail e acompanhar os envios.</div>
           ) : (
-            <ProspectDetail key={open.id} prospect={open} dispatches={dispatches.filter((d) => d.empresa_id === open.id)} catalog={catalog} onChanged={onChanged} onMessage={onMessage} />
+            <ProspectDetail key={open.id} prospect={open} dispatches={dispatches.filter((d) => d.empresa_id === open.id)} catalog={catalog} iaReady={iaReady} onChanged={onChanged} onMessage={onMessage} />
           )}
         </aside>
       </div>
@@ -342,19 +387,22 @@ function ProspectsPanel({
 }
 
 function ProspectDetail({
-  prospect: p, dispatches, catalog, onChanged, onMessage,
+  prospect: p, dispatches, catalog, iaReady, onChanged, onMessage,
 }: {
   prospect: Prospect;
   dispatches: Dispatch[];
   catalog: Catalog[];
+  iaReady: boolean;
   onChanged: () => Promise<void>;
   onMessage: (m: string) => void;
 }) {
   const [email, setEmail] = useState(p.email ?? "");
   const [notes, setNotes] = useState(p.observacoes ?? "");
   const [busy, setBusy] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const sistema = catalog.find((c) => c.id === p.sistema_id)?.nome ?? null;
-  const closed = ["descartada", "optout"].includes(p.status);
+  const closed = CLOSED_PROSPECT.includes(p.status);
+  const top = p.analise?.oportunidades?.[0];
 
   async function act(fn: () => Promise<unknown>, ok?: string) {
     setBusy(true);
@@ -419,14 +467,20 @@ function ProspectDetail({
         <Button size="sm" disabled={busy} onClick={() => void act(() => updateProspect(p.id, { observacoes: notes || null }), "Anotações salvas.")} className="bg-black text-white hover:bg-slate-900">Salvar anotações</Button>
       ) : null}
 
+      <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">Mensagens de prospecção</p>
+          {p.oportunidade ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${OPPORTUNITY[p.oportunidade].className}`}>{OPPORTUNITY[p.oportunidade].label}</span> : null}
+        </div>
+        {top ? <p className="text-xs text-slate-700"><strong>{top.servico}</strong> — {top.problema}</p> : <p className="text-xs text-slate-500">Análise comercial, e-mail, WhatsApp e follow-ups personalizados pela IA.</p>}
+        <Button size="sm" onClick={() => setSheetOpen(true)} className="w-full gap-1.5 bg-violet-700 text-white hover:bg-violet-800">
+          <Sparkles className="h-4 w-4" /> {p.mensagens ? "Ver e editar mensagens" : "Gerar mensagens"}
+        </Button>
+      </div>
+      <ProspectIntelligenceSheet prospect={p} dispatches={dispatches} open={sheetOpen} onOpenChange={setSheetOpen} onChanged={onChanged} onMessage={onMessage} iaReady={iaReady} />
+
       {!closed ? (
         <div className="grid gap-2">
-          {p.status !== "respondeu" ? (
-            <Button size="sm" disabled={busy} onClick={() => {
-              const nota = window.prompt("Respondeu por onde e o quê? (vai para as anotações do lead)", "Respondeu ao e-mail de prospecção.");
-              if (nota !== null) void act(() => prospecting.toLead(p.id, "contato manual", nota), "Empresa enviada para o funil de Leads.");
-            }} className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"><UserPlus className="h-4 w-4" /> Respondeu: enviar para Leads</Button>
-          ) : null}
           <div className="grid grid-cols-2 gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => { if (window.confirm("Marcar que esta empresa não quer contato? Ela nunca mais recebe envios.")) void act(() => prospecting.optout(p.id)); }} className="gap-1.5"><Ban className="h-4 w-4" /> Não quer contato</Button>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void act(() => discardProspects([p.id]))} className="gap-1.5 text-red-600"><Trash2 className="h-4 w-4" /> Descartar</Button>
@@ -763,7 +817,7 @@ function DispatchPanel({
               <div className="min-w-0">
                 <p className="truncate font-medium text-slate-950">{names.get(d.empresa_id) ?? "Empresa"}</p>
                 <p className="mt-0.5 truncate text-xs text-slate-500">
-                  {d.canal === "whatsapp" ? `WhatsApp ${prettyPhone(d.destino)}` : `E-mail ${d.destino ?? ""}`} · na fila desde {brDateTime(d.created_at)}
+                  {STAGE_LABEL[d.etapa ?? 0]} · {d.canal === "whatsapp" ? `WhatsApp ${prettyPhone(d.destino)}` : `E-mail ${d.destino ?? ""}`} · na fila desde {brDateTime(d.created_at)}
                 </p>
                 {d.erro ? <p className="mt-0.5 text-xs text-red-600">{d.erro}</p> : null}
               </div>
@@ -797,8 +851,9 @@ function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig;
     try {
       const next = { ...form, ...patch };
       if (next.whatsapp_ativo && !config.whatsapp_ativo && !window.confirm("Ligar o envio automático pelo WhatsApp do suporte? Se muitas pessoas denunciarem as mensagens, o WhatsApp pode bloquear o número — e com ele o atendimento, o assistente virtual e o follow-up do teste. Comece com poucos envios por dia.")) return;
-      const { whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email } = next;
-      await saveProspectConfig({ whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email });
+      if (next.followup_ativo && !config.followup_ativo && !window.confirm("Ligar os follow-ups automáticos? Quem foi contatado e não respondeu recebe o follow-up de 48 h e, depois, o de 5 dias, com os textos gerados para cada empresa. A sequência para quando a empresa responde ou pede para sair.")) return;
+      const { whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email, followup_ativo, exigir_personalizada, finalidade } = next;
+      await saveProspectConfig({ whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email, followup_ativo, exigir_personalizada, finalidade });
       onMessage("Configuração salva.");
       await onSaved();
     } catch (e) {
@@ -873,6 +928,29 @@ function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig;
         </div>
       </div>
 
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="font-semibold">Follow-ups automáticos</h3>
+              <p className="mt-1 text-xs text-slate-500">Para quem foi contatado e não respondeu: o follow-up de 48 h e, depois, o de 5 dias do primeiro contato, no mesmo canal, com os textos gerados para a empresa. Para quando há resposta, interesse, “não interessado” ou pedido para sair.</p>
+            </div>
+            <button type="button" disabled={busy} onClick={() => void save({ followup_ativo: !config.followup_ativo })} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${config.followup_ativo ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>
+              {config.followup_ativo ? "Ligado" : "Desligado"}
+            </button>
+          </div>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-1" checked={form.exigir_personalizada} onChange={(e) => set("exigir_personalizada", e.target.checked)} />
+            <span>Só enviar mensagens personalizadas pela IA <span className="block text-xs text-slate-500">Empresa sem mensagem gerada não entra na fila. Desmarcado, usa os modelos gerais abaixo.</span></span>
+          </label>
+        </div>
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h3 className="font-semibold">Finalidade do contato (LGPD)</h3>
+          <textarea value={form.finalidade} onChange={(e) => set("finalidade", e.target.value)} className={`${inputClass} min-h-24 text-xs`} />
+          <p className="text-[11px] text-slate-500">Registro da base legal e da finalidade. Cada empresa guarda a origem dos dados e o histórico de contatos; pedidos para sair vão para a lista de supressão e bloqueiam qualquer novo envio.</p>
+        </div>
+      </div>
+
       <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
         <h3 className="font-semibold">Quando enviar</h3>
         <div className="flex flex-wrap gap-2">
@@ -892,7 +970,8 @@ function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig;
 
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="font-semibold">Mensagem do WhatsApp</h3>
+          <h3 className="font-semibold">Modelo geral do WhatsApp</h3>
+          <p className="text-[11px] text-slate-500">Usado só quando “Só enviar mensagens personalizadas” estiver desmarcado e a empresa não tiver mensagem gerada.</p>
           <textarea value={form.modelo_whatsapp} onChange={(e) => set("modelo_whatsapp", e.target.value)} className={`${inputClass} min-h-48 font-mono text-xs`} />
           <p className="text-[11px] text-slate-500">Variáveis: {TEMPLATE_VARIABLES.join(" ")} · *negrito* e _itálico_ do WhatsApp. Mantenha o “responda SAIR”.</p>
           <div className="rounded-lg bg-[#e7ffdb] p-3 text-xs whitespace-pre-line text-slate-800">{fillTemplate(form.modelo_whatsapp, example, null)}</div>
@@ -902,7 +981,7 @@ function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig;
           </div>
         </div>
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="font-semibold">E-mail</h3>
+          <h3 className="font-semibold">Modelo geral do e-mail</h3>
           <label className="block text-sm font-medium text-slate-700">
             Assunto
             <input value={form.assunto_email} onChange={(e) => set("assunto_email", e.target.value)} className={inputClass} />

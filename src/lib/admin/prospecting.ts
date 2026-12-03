@@ -6,7 +6,39 @@ import { amtSupabase } from "@/integrations/amt-supabase/client";
 
 const PROSPECTING_URL = "https://yqxmxevphdumyuwlvppg.supabase.co/functions/v1/prospeccao";
 
-export type ProspectStatus = "nova" | "na_fila" | "contatada" | "respondeu" | "descartada" | "optout";
+export type ProspectStatus = "nova" | "na_fila" | "contatada" | "respondeu" | "interessado" | "sem_interesse" | "descartada" | "optout";
+export type Level = "alta" | "media" | "baixa";
+
+export type ProspectAnalysis = {
+  segmento: string;
+  porte_estimado: string;
+  presenca_digital: string;
+  fatos_verificados: string[];
+  oportunidades_presumidas: string[];
+  oportunidades: Array<{ titulo: string; servico: string; problema: string; motivo: string; argumento: string }>;
+  classificacao: Level;
+  confianca: Level;
+  justificativa: string;
+  modelo?: string;
+  gerado_em?: string;
+};
+
+export type ProspectMessages = {
+  email_assunto: string;
+  email_corpo: string;
+  whatsapp: string;
+  followup_48h: string;
+  followup_5d: string;
+};
+
+export type Interaction = {
+  id: string;
+  empresa_id: string;
+  tipo: "analise" | "mensagens_editadas" | "envio" | "contato_manual" | "resposta" | "interessado" | "sem_interesse" | "optout" | "nota";
+  canal: string | null;
+  descricao: string | null;
+  created_at: string;
+};
 export type Channel = "whatsapp" | "email";
 
 export type Prospect = {
@@ -32,6 +64,14 @@ export type Prospect = {
   respondeu_em: string | null;
   observacoes: string | null;
   created_at: string;
+  oportunidade: Level | null;
+  analise: ProspectAnalysis | null;
+  mensagens: ProspectMessages | null;
+  analisado_em: string | null;
+  mensagens_editadas_em: string | null;
+  origem_dados: string | null;
+  primeiro_contato_em: string | null;
+  ultimo_contato_em: string | null;
 };
 
 export type ProspectSearch = {
@@ -52,6 +92,7 @@ export type Dispatch = {
   id: string;
   empresa_id: string;
   canal: Channel;
+  etapa: number;
   status: "fila" | "enviado" | "erro" | "cancelado";
   destino: string | null;
   assunto: string | null;
@@ -79,10 +120,14 @@ export type ProspectConfig = {
   proximo_email_em: string | null;
   ultima_execucao: string | null;
   ultimo_resultado: { whatsapp?: string; email?: string; respostas?: { verificadas: number; responderam: number; sair: number } } | null;
+  followup_ativo: boolean;
+  exigir_personalizada: boolean;
+  finalidade: string;
 };
 
 export type ProspectingStatus = {
   google: boolean;
+  ia: boolean;
   categorias_osm: Array<{ key: string; label: string }>;
   gmail: string | null;
   whatsapp_configurado: boolean;
@@ -101,9 +146,22 @@ export const PROSPECT_STATUS: Array<{ key: ProspectStatus; label: string; classN
   { key: "na_fila", label: "Na fila", className: "bg-amber-50 text-amber-800" },
   { key: "contatada", label: "Contatada", className: "bg-indigo-50 text-indigo-700" },
   { key: "respondeu", label: "Respondeu", className: "bg-emerald-50 text-emerald-700" },
+  { key: "interessado", label: "Interessado", className: "bg-emerald-100 text-emerald-800" },
+  { key: "sem_interesse", label: "Sem interesse", className: "bg-slate-100 text-slate-600" },
   { key: "descartada", label: "Descartada", className: "bg-slate-100 text-slate-500" },
   { key: "optout", label: "Não quer contato", className: "bg-red-50 text-red-700" },
 ];
+
+export const OPPORTUNITY: Record<Level, { label: string; className: string }> = {
+  alta: { label: "Oportunidade alta", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  media: { label: "Oportunidade média", className: "bg-amber-50 text-amber-800 border-amber-200" },
+  baixa: { label: "Oportunidade baixa", className: "bg-slate-100 text-slate-600 border-slate-200" },
+};
+
+export const STAGE_LABEL = ["Primeiro contato", "Follow-up 48 h", "Follow-up 5 dias"];
+
+/** Situações em que a empresa saiu da prospecção ativa. */
+export const CLOSED_PROSPECT: ProspectStatus[] = ["descartada", "optout", "sem_interesse"];
 
 export const TEMPLATE_VARIABLES = ["{empresa}", "{cidade}", "{uf}", "{categoria}", "{sistema}"];
 
@@ -150,7 +208,11 @@ export const prospecting = {
   importList: (linhas: ImportRow[], origem: string, sistema_id: string | null) =>
     call<SearchResult & { ignoradas: number }>("importar", { linhas, origem, sistema_id }),
   enqueue: (ids: string[], canais: Channel[]) =>
-    call<{ na_fila: number; sem_contato: number; ja_enviado: number; bloqueadas: number }>("enfileirar", { ids, canais }),
+    call<{ na_fila: number; sem_contato: number; ja_enviado: number; bloqueadas: number; sem_mensagem: number }>("enfileirar", { ids, canais }),
+  analyze: (id: string) => call<{ analise: ProspectAnalysis; mensagens: ProspectMessages; oportunidade: Level }>("analisar", { id }),
+  saveMessages: (id: string, mensagens: ProspectMessages) => call<{ ok: true }>("salvar_mensagens", { id, mensagens }),
+  register: (id: string, tipo: "contato_manual" | "resposta" | "interessado" | "sem_interesse" | "optout" | "nota", canal: string | null, nota: string) =>
+    call<{ ok?: true; lead_id?: string | null }>("registrar", { id, tipo, canal, nota }),
   runNow: () => call<{ whatsapp: string; email: string; respostas: { verificadas: number; responderam: number; sair: number } }>("processar"),
   toLead: (id: string, canal: string, nota: string) => call<{ lead_id: string | null }>("virar_lead", { id, canal, nota }),
   optout: (id: string) => call<{ ok: true }>("optout", { id }),
@@ -162,7 +224,7 @@ export async function loadProspecting() {
   const [empresas, buscas, envios, config] = await Promise.all([
     amtSupabase.from("prospeccao_empresas").select("*").order("created_at", { ascending: false }).limit(2000),
     amtSupabase.from("prospeccao_buscas").select("*").order("created_at", { ascending: false }).limit(20),
-    amtSupabase.from("prospeccao_envios").select("id,empresa_id,canal,status,destino,assunto,mensagem,erro,created_at,enviado_em").order("created_at", { ascending: false }).limit(1000),
+    amtSupabase.from("prospeccao_envios").select("id,empresa_id,canal,etapa,status,destino,assunto,mensagem,erro,created_at,enviado_em").order("created_at", { ascending: false }).limit(1000),
     amtSupabase.from("prospeccao_config").select("*").eq("id", 1).maybeSingle(),
   ]);
   if (empresas.error || config.error) throw new Error("Não foi possível carregar a prospecção.");
@@ -172,6 +234,12 @@ export async function loadProspecting() {
     dispatches: (envios.data ?? []) as Dispatch[],
     config: (config.data ?? null) as ProspectConfig | null,
   };
+}
+
+export async function loadInteractions(empresaId: string): Promise<Interaction[]> {
+  const { data, error } = await amtSupabase.from("prospeccao_interacoes").select("*").eq("empresa_id", empresaId).order("created_at", { ascending: false }).limit(100);
+  if (error) throw new Error("Não foi possível carregar o histórico.");
+  return (data ?? []) as Interaction[];
 }
 
 export async function updateProspect(id: string, patch: Partial<Pick<Prospect, "email" | "status" | "observacoes" | "whatsapp">>) {

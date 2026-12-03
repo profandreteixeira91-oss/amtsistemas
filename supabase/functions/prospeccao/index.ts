@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
+import { aiConfigured, analyze, inspectSite, type Messages } from "./ia.ts";
 
 // Prospecção ativa do Control Center (/admin › Prospecção).
 //
@@ -15,9 +16,15 @@ import nodemailer from "npm:nodemailer@6.9.16";
 //   - E-mail: conta do Gmail por SMTP (porta 465, senha de app), com link de descadastro.
 // - Respostas: a cada rodada confere no WhatsApp quem respondeu (até 14 dias depois). Quem responde vira lead no
 //   funil (manager_leads, origem 'prospeccao'); quem responde SAIR entra em prospeccao_optout e nunca mais recebe.
+// - Inteligência comercial (ia.ts): "analisar" junta os fatos verificados (fonte + leitura do site) e pede à OpenAI a
+//   análise (oportunidade alta/média/baixa, até 2 serviços recomendados) e as mensagens personalizadas (e-mail,
+//   WhatsApp, follow-ups de 48 h e 5 dias). Com "exigir_personalizada", só entra na fila quem tem mensagem gerada.
+// - Follow-ups (etapas 1 e 2 em prospeccao_envios): só com "followup_ativo", para quem foi contatado e não respondeu,
+//   48 h e 5 dias depois do primeiro contato, com os textos gerados para a empresa; mesmos limites e horários.
+// - Histórico: prospeccao_interacoes (análises, envios, contatos manuais, respostas, interesse, descadastro).
 //
 // Entradas:
-//   pg_cron: POST { action: "cron" } com x-admin-push-secret (ADMIN_PUSH_SECRET).
+//   pg_cron: POST { action: "cron" } com x-admin-push-secret (ADMIN_PUSH_SECRET); { action: "analisar", id } também.
 //   Painel:  POST { action, ... } com o token de sessão do Control Center (admin_users ativo).
 //   Público: POST { action: "sair", token } — página amtsistemas.com.br/descadastro (link dos e-mails).
 //
@@ -27,6 +34,7 @@ import nodemailer from "npm:nodemailer@6.9.16";
 //   EVOLUTION_API_URL, EVOLUTION_API_KEY  — já usados pelo admin-monitor
 //   SUPPORT_WHATSAPP_INSTANCE             — opcional; padrão amt-suporte
 //   ADMIN_PUSH_SECRET                     — já usado pelo admin-push/admin-monitor
+//   OPENAI_API_KEY, OPENAI_MODEL          — IA das mensagens (a chave já existe no projeto; modelo opcional)
 // Deploy: npx supabase functions deploy prospeccao --project-ref yqxmxevphdumyuwlvppg --use-api --no-verify-jwt
 
 const ALLOWED_ORIGINS = ["https://amtsistemas.com.br", "https://www.amtsistemas.com.br"];
@@ -95,6 +103,7 @@ type Config = {
   hora_inicio: number; hora_fim: number; dias_semana: number[];
   remetente_nome: string; modelo_whatsapp: string; assunto_email: string; modelo_email: string;
   proximo_whatsapp_em: string | null; proximo_email_em: string | null;
+  followup_ativo: boolean; exigir_personalizada: boolean;
 };
 
 async function loadConfig(sb: SupabaseClient): Promise<Config> {
@@ -127,9 +136,20 @@ type Empresa = {
   telefone: string | null; whatsapp: string | null; email: string | null; status: string;
   sistema_id: string | null; endereco: string | null; google_maps_url: string | null; lead_id: string | null;
   avaliacao: number | null; total_avaliacoes: number | null; rede_social: string | null;
+  website: string | null; tem_site: boolean; origem_dados: string | null; mensagens: Messages | null;
+  primeiro_contato_em: string | null;
 };
 
-const EMPRESA_COLUMNS = "id, nome, categoria, cidade, uf, telefone, whatsapp, email, status, sistema_id, endereco, google_maps_url, lead_id, avaliacao, total_avaliacoes, rede_social";
+const EMPRESA_COLUMNS =
+  "id, nome, categoria, cidade, uf, telefone, whatsapp, email, status, sistema_id, endereco, google_maps_url, lead_id, avaliacao, total_avaliacoes, rede_social, website, tem_site, origem_dados, mensagens, primeiro_contato_em";
+
+/** Situações em que a empresa não recebe mais nada automático. */
+const CLOSED_STATUSES = ["descartada", "optout", "respondeu", "interessado", "sem_interesse"];
+
+async function logInteraction(sb: SupabaseClient, empresaId: string, tipo: string, descricao: string | null, canal: string | null = null, userId: string | null = null) {
+  const { error } = await sb.from("prospeccao_interacoes").insert({ empresa_id: empresaId, tipo, canal, descricao: descricao?.slice(0, 2000) ?? null, criado_por: userId });
+  if (error) console.error("prospeccao: histórico", error.message);
+}
 
 function fill(template: string, e: Pick<Empresa, "nome" | "cidade" | "uf" | "categoria">, sistema: string | null): string {
   const vars: Record<string, string> = {
@@ -186,7 +206,7 @@ const zeroCount = (): Counters => ({ encontradas: 0, novas: 0, com_site: 0, dupl
  * (mesmo identificador da fonte ou o mesmo telefone/e-mail vindo de outra fonte).
  */
 async function saveCandidates(
-  sb: SupabaseClient, buscaId: string, list: Candidate[], opts: { somenteSemSite: boolean; sistemaId: string | null }, count: Counters,
+  sb: SupabaseClient, buscaId: string, list: Candidate[], opts: { somenteSemSite: boolean; sistemaId: string | null; origem: string }, count: Counters,
 ) {
   const rows: Record<string, unknown>[] = [];
   const seen = new Set<string>();
@@ -208,7 +228,7 @@ async function saveCandidates(
       continue;
     }
     rows.push({
-      busca_id: buscaId, sistema_id: opts.sistemaId, google_place_id: c.key, nome: c.nome.slice(0, 200), categoria: c.categoria,
+      busca_id: buscaId, sistema_id: opts.sistemaId, origem_dados: opts.origem, google_place_id: c.key, nome: c.nome.slice(0, 200), categoria: c.categoria,
       endereco: c.endereco, cidade: c.cidade, uf: c.uf, telefone: telefone ?? whatsapp, whatsapp, email,
       website: site, rede_social: social, tem_site: !!site, google_maps_url: c.mapsUrl,
       avaliacao: c.avaliacao ?? null, total_avaliacoes: c.totalAvaliacoes ?? null,
@@ -431,7 +451,11 @@ async function search(sb: SupabaseClient, userId: string, body: Record<string, u
     .filter((c): c is City => !!c)
     .slice(0, maxCities);
   if (!cidades.length) throw new HttpError(400, "Informe ao menos uma cidade (ex.: Campinas/SP).");
-  const opts = { somenteSemSite: body.somente_sem_site !== false, sistemaId: typeof body.sistema_id === "string" && UUID_RE.test(body.sistema_id) ? body.sistema_id : null };
+  const opts = {
+    somenteSemSite: body.somente_sem_site !== false,
+    sistemaId: typeof body.sistema_id === "string" && UUID_RE.test(body.sistema_id) ? body.sistema_id : null,
+    origem: fonte === "google" ? "Google Maps" : "OpenStreetMap",
+  };
   const label = fonte === "osm"
     ? `[OpenStreetMap] ${[categoria && OSM_CATEGORIES[categoria].label, termo && `nome: ${termo}`].filter(Boolean).join(" · ")}`
     : termo;
@@ -473,8 +497,12 @@ async function search(sb: SupabaseClient, userId: string, body: Record<string, u
 async function importList(sb: SupabaseClient, userId: string, body: Record<string, unknown>) {
   const rows = (Array.isArray(body.linhas) ? body.linhas : []).slice(0, 2000) as Record<string, unknown>[];
   if (!rows.length) throw new HttpError(400, "Nenhuma linha para importar.");
-  const opts = { somenteSemSite: false, sistemaId: typeof body.sistema_id === "string" && UUID_RE.test(body.sistema_id) ? body.sistema_id : null };
   const origem = str(body.origem, 80) || "lista importada";
+  const opts = {
+    somenteSemSite: false,
+    sistemaId: typeof body.sistema_id === "string" && UUID_RE.test(body.sistema_id) ? body.sistema_id : null,
+    origem: `Lista importada · ${origem}`,
+  };
   const list: Candidate[] = [];
   for (const r of rows) {
     const nome = str(r.nome, 200);
@@ -519,10 +547,16 @@ async function enqueue(sb: SupabaseClient, userId: string, body: Record<string, 
   if (!canais.length) throw new HttpError(400, "Escolha WhatsApp e/ou e-mail.");
   const { data: empresas, error } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).in("id", ids);
   if (error) throw new Error(error.message);
-  const result = { na_fila: 0, sem_contato: 0, ja_enviado: 0, bloqueadas: 0 };
+  const cfg = await loadConfig(sb);
+  const result = { na_fila: 0, sem_contato: 0, ja_enviado: 0, bloqueadas: 0, sem_mensagem: 0 };
   for (const e of (empresas ?? []) as Empresa[]) {
-    if (["descartada", "optout", "respondeu"].includes(e.status)) {
+    if (CLOSED_STATUSES.includes(e.status)) {
       result.bloqueadas++;
+      continue;
+    }
+    // Sem mensagem personalizada (análise da IA) não entra na fila, quando a configuração exige.
+    if (cfg.exigir_personalizada && !e.mensagens?.whatsapp) {
+      result.sem_mensagem++;
       continue;
     }
     let queued = false;
@@ -537,7 +571,7 @@ async function enqueue(sb: SupabaseClient, userId: string, body: Record<string, 
         continue;
       }
       const { data: row } = await sb.from("prospeccao_envios")
-        .upsert({ empresa_id: e.id, canal, destino, criado_por: userId }, { onConflict: "empresa_id,canal", ignoreDuplicates: true })
+        .upsert({ empresa_id: e.id, canal, etapa: 0, destino, criado_por: userId }, { onConflict: "empresa_id,canal,etapa", ignoreDuplicates: true })
         .select("id");
       if (row?.length) {
         result.na_fila++;
@@ -546,7 +580,7 @@ async function enqueue(sb: SupabaseClient, userId: string, body: Record<string, 
         // Já houve envio nesse canal: só volta para a fila se foi cancelado ou deu erro (nunca o que já saiu).
         const { data: again } = await sb.from("prospeccao_envios")
           .update({ status: "fila", destino, erro: null, criado_por: userId, created_at: new Date().toISOString() })
-          .eq("empresa_id", e.id).eq("canal", canal).in("status", ["cancelado", "erro"]).select("id");
+          .eq("empresa_id", e.id).eq("canal", canal).eq("etapa", 0).in("status", ["cancelado", "erro"]).select("id");
         if (again?.length) {
           result.na_fila++;
           queued = true;
@@ -662,25 +696,29 @@ async function sendEmail(to: string, subject: string, text: string, opts: { from
 
 /* ------------------------------ Funil (leads) ------------------------------ */
 
-async function toLead(sb: SupabaseClient, e: Empresa, nota: string): Promise<string | null> {
+async function toLead(sb: SupabaseClient, e: Empresa, nota: string, status = "contatado"): Promise<string | null> {
   if (e.lead_id) {
-    const { data: lead } = await sb.from("manager_leads").select("observacoes").eq("id", e.lead_id).maybeSingle();
+    const { data: lead } = await sb.from("manager_leads").select("observacoes, status").eq("id", e.lead_id).maybeSingle();
     if (lead) {
-      await sb.from("manager_leads").update({ observacoes: [lead.observacoes, nota].filter(Boolean).join("\n\n") }).eq("id", e.lead_id);
+      const patch: Record<string, unknown> = { observacoes: [lead.observacoes, nota].filter(Boolean).join("\n\n") };
+      // Só avança a etapa (contatado → qualificado), nunca volta.
+      if (status === "qualificado" && ["novo", "contatado"].includes(lead.status)) patch.status = "qualificado";
+      await sb.from("manager_leads").update(patch).eq("id", e.lead_id);
       return e.lead_id;
     }
   }
   const observacoes = [
-    `Prospecção ativa (Google Maps): ${[e.categoria, e.cidade && `${e.cidade}${e.uf ? `/${e.uf}` : ""}`].filter(Boolean).join(" · ")}`,
+    `Prospecção ativa (${e.origem_dados ?? "mapa"}): ${[e.categoria, e.cidade && `${e.cidade}${e.uf ? `/${e.uf}` : ""}`].filter(Boolean).join(" · ")}`,
     e.endereco && `Endereço: ${e.endereco}`,
+    e.website && `Site: ${e.website}`,
     e.rede_social && `Rede social: ${e.rede_social}`,
-    e.google_maps_url && `Google Maps: ${e.google_maps_url}`,
+    e.google_maps_url && `Mapa: ${e.google_maps_url}`,
     e.avaliacao != null && `Avaliação no Google: ${e.avaliacao} (${e.total_avaliacoes ?? 0} avaliações)`,
     nota,
   ].filter(Boolean).join("\n");
   const { data, error } = await sb.from("manager_leads").insert({
     nome: e.nome, empresa: e.nome, email: normalizeEmail(e.email), telefone: e.whatsapp ?? e.telefone,
-    origem: "prospeccao", status: "contatado", sistema_interesse_id: e.sistema_id, observacoes, canal_ref: `prospeccao:${e.id}`,
+    origem: "prospeccao", status, sistema_interesse_id: e.sistema_id, observacoes, canal_ref: `prospeccao:${e.id}`,
   }).select("id").single();
   if (error) {
     console.error("prospeccao: lead não criado", error.message);
@@ -689,27 +727,44 @@ async function toLead(sb: SupabaseClient, e: Empresa, nota: string): Promise<str
   return data.id as string;
 }
 
-async function markReplied(sb: SupabaseClient, e: Empresa, canal: string, texto: string | null) {
+const cancelQueue = (sb: SupabaseClient, empresaId: string, motivo: string) =>
+  sb.from("prospeccao_envios").update({ status: "cancelado", erro: motivo }).eq("empresa_id", empresaId).eq("status", "fila");
+
+async function markReplied(sb: SupabaseClient, e: Empresa, canal: string, texto: string | null, userId: string | null = null) {
   const nota = `Respondeu à prospecção por ${canal} em ${new Date().toLocaleString("pt-BR", { timeZone: TZ })}${texto ? `:\n“${texto.slice(0, 500)}”` : "."}`;
   const leadId = await toLead(sb, e, nota);
   await sb.from("prospeccao_empresas").update({ status: "respondeu", respondeu_em: new Date().toISOString(), lead_id: leadId }).eq("id", e.id);
-  await sb.from("prospeccao_envios").update({ status: "cancelado", erro: "Empresa respondeu" }).eq("empresa_id", e.id).eq("status", "fila");
+  await cancelQueue(sb, e.id, "Empresa respondeu");
+  await logInteraction(sb, e.id, "resposta", texto ? `“${texto.slice(0, 500)}”` : null, channelKey(canal), userId);
   return leadId;
 }
 
-async function markOptout(sb: SupabaseClient, e: Pick<Empresa, "id" | "whatsapp" | "email">, motivo: string) {
-  const rows = [
-    e.whatsapp && { canal: "whatsapp", destino: e.whatsapp, motivo },
-    normalizeEmail(e.email) && { canal: "email", destino: normalizeEmail(e.email), motivo },
-  ].filter(Boolean);
+async function markOptout(sb: SupabaseClient, e: Pick<Empresa, "id" | "whatsapp" | "email">, motivo: string, userId: string | null = null) {
+  const rows: Array<{ canal: string; destino: string; motivo: string }> = [];
+  if (e.whatsapp) rows.push({ canal: "whatsapp", destino: e.whatsapp, motivo });
+  const email = normalizeEmail(e.email);
+  if (email) rows.push({ canal: "email", destino: email, motivo });
   if (rows.length) await sb.from("prospeccao_optout").upsert(rows, { onConflict: "canal,destino", ignoreDuplicates: true });
   await sb.from("prospeccao_empresas").update({ status: "optout" }).eq("id", e.id);
-  await sb.from("prospeccao_envios").update({ status: "cancelado", erro: "Pediu para não receber contato" }).eq("empresa_id", e.id).eq("status", "fila");
+  await cancelQueue(sb, e.id, "Pediu para não receber contato");
+  await logInteraction(sb, e.id, "optout", motivo, null, userId);
+}
+
+/** "WhatsApp", "e-mail", "telefone"... → canal do histórico. */
+function channelKey(raw: string | null | undefined): string | null {
+  const s = String(raw ?? "").toLowerCase();
+  if (s.includes("whats")) return "whatsapp";
+  if (s.includes("mail")) return "email";
+  if (s.includes("telefone") || s.includes("liga")) return "telefone";
+  if (s.includes("presencial") || s.includes("visita")) return "presencial";
+  return s ? "outro" : null;
 }
 
 /* --------------------------------- Rodada --------------------------------- */
 
-type Envio = { id: string; empresa_id: string; canal: "whatsapp" | "email"; destino: string | null; enviado_em: string | null; remote_jid: string | null };
+type Envio = { id: string; empresa_id: string; canal: "whatsapp" | "email"; etapa: number; destino: string | null; enviado_em: string | null; remote_jid: string | null };
+
+const ETAPA_LABEL = ["Primeiro contato", "Follow-up de 48 h", "Follow-up de 5 dias"];
 
 async function sentToday(sb: SupabaseClient, canal: string): Promise<number> {
   const { count } = await sb.from("prospeccao_envios").select("id", { count: "exact", head: true })
@@ -718,7 +773,7 @@ async function sentToday(sb: SupabaseClient, canal: string): Promise<number> {
 }
 
 async function nextInQueue(sb: SupabaseClient, canal: string): Promise<(Envio & { empresa: Empresa }) | null> {
-  const { data } = await sb.from("prospeccao_envios").select("id, empresa_id, canal, destino, enviado_em, remote_jid")
+  const { data } = await sb.from("prospeccao_envios").select("id, empresa_id, canal, etapa, destino, enviado_em, remote_jid")
     .eq("canal", canal).eq("status", "fila").order("created_at").limit(1).maybeSingle();
   if (!data) return null;
   const { data: empresa } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).eq("id", data.empresa_id).maybeSingle();
@@ -730,6 +785,22 @@ async function nextInQueue(sb: SupabaseClient, canal: string): Promise<(Envio & 
 }
 
 const later = (minutes: number) => new Date(Date.now() + minutes * 60_000 * (1 + Math.random())).toISOString();
+
+/** Texto do envio: a mensagem personalizada da empresa (ou o modelo geral, se a configuração permitir). */
+function messageFor(cfg: Config, e: Empresa, canal: "whatsapp" | "email", etapa: number, sistema: string | null): { subject: string; text: string } | null {
+  const m = e.mensagens;
+  const subject0 = m?.email_assunto || fill(cfg.assunto_email, e, sistema);
+  if (etapa === 1 || etapa === 2) {
+    const text = etapa === 1 ? m?.followup_48h : m?.followup_5d;
+    return text ? { subject: `Re: ${subject0}`, text } : null;
+  }
+  if (canal === "whatsapp") {
+    if (m?.whatsapp) return { subject: "", text: m.whatsapp };
+    return cfg.exigir_personalizada ? null : { subject: "", text: fill(cfg.modelo_whatsapp, e, sistema) };
+  }
+  if (m?.email_corpo) return { subject: subject0, text: m.email_corpo };
+  return cfg.exigir_personalizada ? null : { subject: fill(cfg.assunto_email, e, sistema), text: fill(cfg.modelo_email, e, sistema) };
+}
 
 /** Um envio de um canal, se tudo permitir: canal ligado, dia/horário, intervalo, limite do dia e conexão. */
 async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "email"): Promise<string> {
@@ -743,16 +814,21 @@ async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "em
   if (canal === "whatsapp" && !(await whatsappConnected())) return "WhatsApp desconectado";
   if (canal === "email" && !gmailConfig()) return "Gmail não configurado";
 
-  // Pula (sem gastar o intervalo) os itens que não podem sair: empresa bloqueada, descadastro, número sem WhatsApp.
+  // Pula (sem gastar o intervalo) os itens que não podem sair: empresa encerrada, descadastro, sem mensagem, sem WhatsApp.
   for (let attempt = 0; attempt < 5; attempt++) {
     const item = await nextInQueue(sb, canal);
     if (!item) return "fila vazia";
     const e = item.empresa;
+    const etapa = item.etapa ?? 0;
     const fail = async (erro: string, status: "erro" | "cancelado" = "erro") => {
       await sb.from("prospeccao_envios").update({ status, erro }).eq("id", item.id);
     };
-    if (["descartada", "optout", "respondeu"].includes(e.status)) {
-      await fail("Empresa fora da prospecção", "cancelado");
+    if (CLOSED_STATUSES.includes(e.status)) {
+      await fail("Empresa fora da prospecção (respondeu, sem interesse, descartada ou pediu para sair)", "cancelado");
+      continue;
+    }
+    if (etapa > 0 && e.status !== "contatada") {
+      await fail("Follow-up só para empresa contatada que não respondeu", "cancelado");
       continue;
     }
     const destino = canal === "whatsapp" ? e.whatsapp : normalizeEmail(e.email);
@@ -764,8 +840,13 @@ async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "em
       await fail("Pediu para não receber contato", "cancelado");
       continue;
     }
-    const sistema = await sistemaNome(sb, e.sistema_id);
+    const msg = messageFor(cfg, e, canal, etapa, await sistemaNome(sb, e.sistema_id));
+    if (!msg) {
+      await fail(etapa ? "Sem texto de follow-up gerado para a empresa" : "Sem mensagem personalizada (gere as mensagens da empresa)", "cancelado");
+      continue;
+    }
     try {
+      const now = new Date().toISOString();
       if (canal === "whatsapp") {
         const jid = await whatsappJid(destino);
         if (!jid) {
@@ -773,31 +854,72 @@ async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "em
           await sb.from("prospeccao_empresas").update({ whatsapp: null }).eq("id", e.id);
           continue;
         }
-        const text = fill(cfg.modelo_whatsapp, e, sistema);
-        const sent = await sendWhatsapp(destino, text);
+        const sent = await sendWhatsapp(destino, msg.text);
         await sb.from("prospeccao_envios").update({
-          status: "enviado", destino, mensagem: text, message_id: sent.id, remote_jid: sent.jid ?? jid, enviado_em: new Date().toISOString(), erro: null,
+          status: "enviado", destino, mensagem: msg.text, message_id: sent.id, remote_jid: sent.jid ?? jid, enviado_em: now, erro: null,
         }).eq("id", item.id);
         await sb.from("prospeccao_config").update({ proximo_whatsapp_em: later(cfg.intervalo_whatsapp_min) }).eq("id", 1);
       } else {
-        const subject = fill(cfg.assunto_email, e, sistema);
-        const text = fill(cfg.modelo_email, e, sistema);
-        const messageId = await sendEmail(destino, subject, text, { fromName: cfg.remetente_nome, unsubscribe: await unsubscribeUrl(item.id), empresa: e.nome });
+        const messageId = await sendEmail(destino, msg.subject, msg.text, { fromName: cfg.remetente_nome, unsubscribe: await unsubscribeUrl(item.id), empresa: e.nome });
         await sb.from("prospeccao_envios").update({
-          status: "enviado", destino, assunto: subject, mensagem: text, message_id: messageId, enviado_em: new Date().toISOString(), erro: null,
+          status: "enviado", destino, assunto: msg.subject, mensagem: msg.text, message_id: messageId, enviado_em: now, erro: null,
         }).eq("id", item.id);
         await sb.from("prospeccao_config").update({ proximo_email_em: later(cfg.intervalo_email_min) }).eq("id", 1);
       }
-      if (e.status === "nova" || e.status === "na_fila") await sb.from("prospeccao_empresas").update({ status: "contatada" }).eq("id", e.id);
-      return `enviado para ${e.nome}`;
+      await sb.from("prospeccao_empresas").update({
+        ...(e.status === "nova" || e.status === "na_fila" ? { status: "contatada" } : {}),
+        primeiro_contato_em: e.primeiro_contato_em ?? now,
+        ultimo_contato_em: now,
+      }).eq("id", e.id);
+      await logInteraction(sb, e.id, "envio", `${ETAPA_LABEL[etapa]} enviado automaticamente por ${canal === "whatsapp" ? "WhatsApp" : "e-mail"}.`, canal);
+      return `${ETAPA_LABEL[etapa].toLowerCase()} enviado para ${e.nome}`;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      await fail(msg.slice(0, 300));
+      const message = err instanceof Error ? err.message : String(err);
+      await fail(message.slice(0, 300));
       // Erro do provedor (ex.: Gmail recusou o login): não insiste na rodada.
-      return `erro: ${msg.slice(0, 200)}`;
+      return `erro: ${message.slice(0, 200)}`;
     }
   }
   return "itens inválidos pulados";
+}
+
+/**
+ * Follow-ups automáticos (só com "followup_ativo"): para empresa contatada que não respondeu, no mesmo canal do
+ * primeiro contato — o de 48 h depois de 48 h do primeiro contato, o de 5 dias depois de 5 dias (e só se o de 48 h
+ * saiu). Entram na fila e saem com os mesmos limites, horários e intervalos.
+ */
+async function scheduleFollowups(sb: SupabaseClient, cfg: Config): Promise<number> {
+  if (!cfg.followup_ativo) return 0;
+  const now = Date.now();
+  const since = new Date(now - 15 * 86400000).toISOString();
+  const { data: sent } = await sb.from("prospeccao_envios").select("empresa_id, canal, etapa, destino")
+    .eq("status", "enviado").in("etapa", [0, 1]).gte("enviado_em", since).limit(1000);
+  const last = new Map<string, { empresa_id: string; canal: string; etapa: number; destino: string | null }>();
+  for (const s of sent ?? []) {
+    const key = `${s.empresa_id}|${s.canal}`;
+    if ((last.get(key)?.etapa ?? -1) < s.etapa) last.set(key, s);
+  }
+  const ids = [...new Set([...last.values()].map((s) => s.empresa_id))];
+  if (!ids.length) return 0;
+  const empresas = new Map<string, Empresa>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).in("id", ids.slice(i, i + 200)).eq("status", "contatada");
+    for (const e of (data ?? []) as Empresa[]) empresas.set(e.id, e);
+  }
+  let created = 0;
+  for (const s of last.values()) {
+    const e = empresas.get(s.empresa_id);
+    if (!e?.primeiro_contato_em || !e.mensagens) continue;
+    const age = now - new Date(e.primeiro_contato_em).getTime();
+    const next = s.etapa === 0 && age >= 48 * 3600_000 && e.mensagens.followup_48h ? 1
+      : s.etapa === 1 && age >= 5 * 86400_000 && e.mensagens.followup_5d ? 2 : 0;
+    if (!next) continue;
+    const { data: row } = await sb.from("prospeccao_envios")
+      .upsert({ empresa_id: e.id, canal: s.canal, etapa: next, destino: s.destino }, { onConflict: "empresa_id,canal,etapa", ignoreDuplicates: true })
+      .select("id");
+    created += row?.length ?? 0;
+  }
+  return created;
 }
 
 /** Quem respondeu ao WhatsApp de prospecção (até 14 dias depois do envio). */
@@ -806,7 +928,7 @@ async function checkReplies(sb: SupabaseClient): Promise<{ verificadas: number; 
   const cfg = evolutionConfig();
   if (!cfg) return result;
   const since = new Date(Date.now() - REPLY_WINDOW_DAYS * 86400000).toISOString();
-  const { data } = await sb.from("prospeccao_envios").select("id, empresa_id, canal, destino, enviado_em, remote_jid")
+  const { data } = await sb.from("prospeccao_envios").select("id, empresa_id, canal, etapa, destino, enviado_em, remote_jid")
     .eq("canal", "whatsapp").eq("status", "enviado").gte("enviado_em", since).not("remote_jid", "is", null)
     .order("verificado_em", { ascending: true, nullsFirst: true }).limit(REPLY_CHECKS_PER_RUN);
   for (const envio of (data ?? []) as Envio[]) {
@@ -839,12 +961,130 @@ async function checkReplies(sb: SupabaseClient): Promise<{ verificadas: number; 
 
 async function runCycle(sb: SupabaseClient) {
   const cfg = await loadConfig(sb);
+  const followups = await scheduleFollowups(sb, cfg);
   const whatsapp = await sendNext(sb, cfg, "whatsapp");
   const email = await sendNext(sb, cfg, "email");
   const respostas = await checkReplies(sb);
-  const resultado = { whatsapp, email, respostas, em: new Date().toISOString() };
+  const resultado = { whatsapp, email, respostas, followups_na_fila: followups, em: new Date().toISOString() };
   await sb.from("prospeccao_config").update({ ultima_execucao: resultado.em, ultimo_resultado: resultado }).eq("id", 1);
   return resultado;
+}
+
+/* ----------------------------- Inteligência ----------------------------- */
+
+/** Fatos verificados da empresa: dados da fonte e, quando há site próprio, a leitura da página inicial. */
+async function collectFacts(sb: SupabaseClient, e: Empresa) {
+  const origem = e.origem_dados ?? "fonte não registrada";
+  const verificados: string[] = [`Fonte dos dados: ${origem}.`];
+  if (e.categoria) verificados.push(`Categoria informada na fonte: ${e.categoria}.`);
+  if (e.cidade) verificados.push(`Localização: ${e.cidade}${e.uf ? `/${e.uf}` : ""}${e.endereco ? ` (${e.endereco})` : ""}.`);
+  if (e.avaliacao != null) verificados.push(`Avaliação no Google: ${e.avaliacao} com ${e.total_avaliacoes ?? 0} avaliações.`);
+  if (e.whatsapp) verificados.push("Telefone de contato é celular (provável WhatsApp).");
+  else if (e.telefone) verificados.push("Telefone de contato informado é fixo.");
+  if (e.rede_social) {
+    const kind = /instagram/i.test(e.rede_social) ? "Instagram" : /facebook|fb\.com/i.test(e.rede_social) ? "Facebook" : /linktr/i.test(e.rede_social) ? "Linktree" : "rede social/link";
+    verificados.push(`Link principal da empresa na fonte é ${kind} (${e.rede_social}), não um site próprio.`);
+  }
+  if (e.website) verificados.push(...(await inspectSite(e.website)));
+  else if (e.origem_dados?.startsWith("Google")) verificados.push("O Google Maps não mostra site próprio para a empresa.");
+  else if (e.origem_dados === "OpenStreetMap") verificados.push("O OpenStreetMap não tem site cadastrado para a empresa (pode existir sem estar no mapa).");
+  else verificados.push("A lista importada não informa site próprio.");
+  return {
+    nome: e.nome, categoria: e.categoria, cidade: e.cidade, uf: e.uf, endereco: e.endereco, origem: e.origem_dados,
+    avaliacao: e.avaliacao, total_avaliacoes: e.total_avaliacoes, tem_whatsapp_celular: !!e.whatsapp, tem_email: !!e.email,
+    site: e.website, rede_social: e.rede_social, sistema_foco: await sistemaNome(sb, e.sistema_id), verificados,
+  };
+}
+
+async function analyzeCompany(sb: SupabaseClient, id: string, userId: string | null) {
+  if (!UUID_RE.test(id)) throw new HttpError(400, "Empresa inválida.");
+  const { data } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).eq("id", id).maybeSingle();
+  if (!data) throw new HttpError(404, "Empresa não encontrada.");
+  const e = data as Empresa;
+  const cfg = await loadConfig(sb);
+  const facts = await collectFacts(sb, e);
+  let result;
+  try {
+    result = await analyze(facts, cfg.remetente_nome || "AMT Sistemas & Soluções");
+  } catch (err) {
+    throw new HttpError(502, err instanceof Error ? err.message : String(err));
+  }
+  const analise = { ...result.analysis, fatos_verificados: facts.verificados, modelo: result.model, gerado_em: new Date().toISOString() };
+  const { error } = await sb.from("prospeccao_empresas").update({
+    analise, mensagens: result.messages, oportunidade: result.analysis.classificacao, analisado_em: analise.gerado_em, mensagens_editadas_em: null,
+  }).eq("id", id);
+  if (error) throw new Error(error.message);
+  await logInteraction(sb, id, "analise", `Análise ${e.mensagens ? "regenerada" : "gerada"}: oportunidade ${result.analysis.classificacao}, confiança ${result.analysis.confianca}. ${result.analysis.oportunidades.map((o) => o.servico).filter(Boolean).join(" + ")}`.trim(), null, userId);
+  return { analise, mensagens: result.messages, oportunidade: result.analysis.classificacao };
+}
+
+const REGISTER_TYPES = ["contato_manual", "resposta", "interessado", "sem_interesse", "optout", "nota"] as const;
+
+/** Registro manual do painel: contato feito, resposta, interesse, sem interesse, descadastro ou anotação. */
+async function register(sb: SupabaseClient, userId: string, body: Record<string, unknown>) {
+  const id = String(body.id ?? "");
+  const tipo = String(body.tipo ?? "") as (typeof REGISTER_TYPES)[number];
+  if (!UUID_RE.test(id)) throw new HttpError(400, "Empresa inválida.");
+  if (!REGISTER_TYPES.includes(tipo)) throw new HttpError(400, "Registro inválido.");
+  const { data } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).eq("id", id).maybeSingle();
+  if (!data) throw new HttpError(404, "Empresa não encontrada.");
+  const e = data as Empresa;
+  const canal = channelKey(str(body.canal, 20));
+  const nota = str(body.nota, 1000) || null;
+  const now = new Date().toISOString();
+  switch (tipo) {
+    case "contato_manual": {
+      await sb.from("prospeccao_empresas").update({
+        ...(["nova", "na_fila"].includes(e.status) ? { status: "contatada" } : {}),
+        primeiro_contato_em: e.primeiro_contato_em ?? now, ultimo_contato_em: now,
+      }).eq("id", id);
+      await logInteraction(sb, id, "contato_manual", nota ?? "Contato feito manualmente.", canal, userId);
+      return { ok: true };
+    }
+    case "resposta":
+      return { lead_id: await markReplied(sb, e, canal ?? "contato manual", nota, userId) };
+    case "interessado": {
+      const leadId = await toLead(sb, e, `Marcado como interessado na prospecção em ${new Date().toLocaleString("pt-BR", { timeZone: TZ })}${nota ? `: ${nota}` : "."}`, "qualificado");
+      await sb.from("prospeccao_empresas").update({ status: "interessado", lead_id: leadId, respondeu_em: e.status === "respondeu" ? undefined : now }).eq("id", id);
+      await cancelQueue(sb, id, "Empresa interessada (segue pelo funil)");
+      await logInteraction(sb, id, "interessado", nota, canal, userId);
+      return { lead_id: leadId };
+    }
+    case "sem_interesse": {
+      await sb.from("prospeccao_empresas").update({ status: "sem_interesse" }).eq("id", id);
+      await cancelQueue(sb, id, "Sem interesse");
+      if (e.lead_id) await sb.from("manager_leads").update({ status: "perdido" }).eq("id", e.lead_id).not("status", "in", "(ganho,perdido)");
+      await logInteraction(sb, id, "sem_interesse", nota, canal, userId);
+      return { ok: true };
+    }
+    case "optout":
+      await markOptout(sb, e, nota ?? "Pedido registrado no painel", userId);
+      return { ok: true };
+    case "nota":
+      if (!nota) throw new HttpError(400, "Escreva a anotação.");
+      await logInteraction(sb, id, "nota", nota, canal, userId);
+      return { ok: true };
+  }
+}
+
+/** Mensagens editadas no painel (o que for enviado depois sai com o texto editado). */
+async function saveMessages(sb: SupabaseClient, userId: string, body: Record<string, unknown>) {
+  const id = String(body.id ?? "");
+  if (!UUID_RE.test(id)) throw new HttpError(400, "Empresa inválida.");
+  const m = (body.mensagens ?? {}) as Record<string, unknown>;
+  const mensagens: Messages = {
+    email_assunto: str(m.email_assunto, 120),
+    email_corpo: str(m.email_corpo, 4000),
+    whatsapp: str(m.whatsapp, 1500),
+    followup_48h: str(m.followup_48h, 1000),
+    followup_5d: str(m.followup_5d, 1000),
+  };
+  if (!mensagens.whatsapp && !mensagens.email_corpo) throw new HttpError(400, "As mensagens estão vazias.");
+  if (mensagens.whatsapp && !/\bSAIR\b/.test(mensagens.whatsapp)) throw new HttpError(400, "Mantenha no WhatsApp a opção de responder SAIR para não receber contato.");
+  const { error } = await sb.from("prospeccao_empresas").update({ mensagens, mensagens_editadas_em: new Date().toISOString() }).eq("id", id);
+  if (error) throw new Error(error.message);
+  await logInteraction(sb, id, "mensagens_editadas", "Mensagens editadas no painel.", null, userId);
+  return { ok: true };
 }
 
 /* --------------------------------- Painel --------------------------------- */
@@ -856,6 +1096,7 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
       const evolution = evolutionConfig();
       return {
         google: !!Deno.env.get("GOOGLE_PLACES_API_KEY"),
+        ia: aiConfigured(),
         categorias_osm: Object.entries(OSM_CATEGORIES).map(([key, c]) => ({ key, label: c.label })),
         gmail: gmailConfig()?.user ?? null,
         whatsapp_configurado: !!evolution,
@@ -869,6 +1110,12 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
       return await search(sb, userId, body);
     case "importar":
       return await importList(sb, userId, body);
+    case "analisar":
+      return await analyzeCompany(sb, String(body.id ?? ""), userId);
+    case "registrar":
+      return await register(sb, userId, body);
+    case "salvar_mensagens":
+      return await saveMessages(sb, userId, body);
     case "enfileirar":
       return await enqueue(sb, userId, body);
     case "processar":
@@ -879,14 +1126,14 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
       const { data: e } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).eq("id", id).maybeSingle();
       if (!e) throw new HttpError(404, "Empresa não encontrada.");
       const canal = str(body.canal, 20) || "contato manual";
-      return { lead_id: await markReplied(sb, e as Empresa, canal, str(body.nota, 1000) || null) };
+      return { lead_id: await markReplied(sb, e as Empresa, canal, str(body.nota, 1000) || null, userId) };
     }
     case "optout": {
       const id = String(body.id ?? "");
       if (!UUID_RE.test(id)) throw new HttpError(400, "Empresa inválida.");
       const { data: e } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).eq("id", id).maybeSingle();
       if (!e) throw new HttpError(404, "Empresa não encontrada.");
-      await markOptout(sb, e as Empresa, "Marcado no painel");
+      await markOptout(sb, e as Empresa, "Marcado no painel", userId);
       return { ok: true };
     }
     case "testar_whatsapp": {
@@ -937,6 +1184,9 @@ Deno.serve(async (req: Request) => {
     const internal = req.headers.get("x-admin-push-secret") ?? "";
     if (internal) {
       if (!safeEqual(internal, Deno.env.get("ADMIN_PUSH_SECRET") ?? "")) return json({ error: "Não autorizado." }, 401);
+      const internalBody = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      // Uso interno (pg_net, com o segredo do Vault): análise de uma empresa, para testes e reprocessamento.
+      if (internalBody.action === "analisar") return json(await analyzeCompany(sb, String(internalBody.id ?? ""), null));
       return json(await runCycle(sb));
     }
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
