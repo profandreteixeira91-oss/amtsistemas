@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { DojoFunnelSection, type DojoFunnelReport } from "@/components/admin/DojoFunnel";
 import { amtSupabase } from "@/integrations/amt-supabase/client";
 import { type IconType, type AmtSystem, systems, type CommercialLead, commercialLeadStatuses, brl, daysAgo, useCommercialData, isOptioneTrial } from "@/lib/admin/systems";
 
@@ -38,6 +39,8 @@ type PlatformOverview = {
   amt_fees?: { last_30d: number; transactions_last_30d: number };
   /** Clientes por plano (Dojo Manager: Essencial, Profissional, Premium e Legado). */
   plans?: Array<{ code: string; name: string; price: number | null; customers: number; paying: number; trial: number; mrr: number }>;
+  /** Funil de vendas (Dojo Manager): visitas, cadastros e conversão por origem; null se a função do banco falhou. */
+  funnel?: DojoFunnelReport | null;
 };
 
 const customerGroups: Record<string, { label: string; className: string }> = {
@@ -335,6 +338,8 @@ function PlatformSection({ system }: { system: AmtSystem }) {
           </>
         )}
       </section>
+
+      {overview.data && <DojoFunnelSection funnel={overview.data.funnel} />}
 
       {deleting && <DeleteDojoAccountModal system={system} customer={deleting} onClose={() => setDeleting(null)} onDeleted={() => void overview.reload()} />}
 
