@@ -26,6 +26,8 @@ type OverviewCustomer = {
   cancel_at_period_end?: boolean; payment_method?: string | null; last_payment_error?: string | null; created_at: string | null;
   users?: number; devices?: number; last_seen_at?: string | null;
   students?: number; active_students?: number; apk_downloads?: number; open_tickets?: number;
+  /** Indique e ganhe (Dojo Manager): quem indicou, quantas indicou, quantas pagaram e meses grátis por aplicar. */
+  referred_by?: string | null; referrals?: number; referrals_paid?: number; free_months_available?: number;
 };
 type PlatformOverview = {
   system: string;
@@ -131,6 +133,39 @@ async function platformAction<T>(url: string, body: Record<string, unknown>): Pr
   const result = await response.json().catch(() => ({})) as T & { error?: string };
   if (!response.ok) throw new Error(result.error ?? "Não foi possível concluir a operação.");
   return result;
+}
+
+// Indique e ganhe: no PIX o mês grátis entra sozinho (a cobrança do ciclo não é gerada); no cartão, a AMT aplica na
+// cobrança do Mercado Pago e marca aqui.
+function ReferralInfo({ system, customer, onChanged }: { system: AmtSystem; customer: OverviewCustomer; onChanged: () => void }) {
+  const [saving, setSaving] = useState(false);
+  const free = customer.free_months_available ?? 0;
+  const card = customer.payment_method !== null && customer.payment_method !== undefined && /cart/i.test(customer.payment_method);
+  if (!customer.referred_by && !customer.referrals && !free) return null;
+  const apply = async () => {
+    if (!window.confirm(`Marcar 1 mês grátis de ${customer.name} como aplicado na cobrança do cartão?`)) return;
+    setSaving(true);
+    try {
+      await platformAction(system.overviewUrl, { action: "credit_applied", owner_id: customer.id });
+      onChanged();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : "Não foi possível marcar.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="mt-1 space-y-0.5 text-[11px] text-emerald-700">
+      {customer.referred_by && <p>Indicada por {customer.referred_by}</p>}
+      {!!customer.referrals && <p>Indicou {customer.referrals} · {customer.referrals_paid ?? 0} pagaram</p>}
+      {free > 0 && (
+        <p>
+          {free} mês{free === 1 ? "" : "es"} grátis {card ? "a aplicar no cartão" : "(entra sozinho no próximo PIX)"}
+          {card && <button type="button" onClick={() => void apply()} disabled={saving} className="ml-2 rounded px-1.5 py-0.5 font-medium text-emerald-800 underline hover:bg-emerald-50 disabled:opacity-50">Marcar 1 como aplicado</button>}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function DeleteDojoAccountModal({ system, customer, onClose, onDeleted }: { system: AmtSystem; customer: OverviewCustomer; onClose: () => void; onDeleted: () => void }) {
@@ -311,6 +346,7 @@ function PlatformSection({ system }: { system: AmtSystem }) {
                           <td className="py-3 pr-4">
                             <p className="font-medium text-slate-950">{customer.name}</p>
                             <p className="mt-1 text-xs text-slate-500">{[customer.code, customer.owner_name, customer.owner_email, customer.phone, customer.city].filter(Boolean).join(" · ") || "Sem contato"}</p>
+                            <ReferralInfo system={system} customer={customer} onChanged={() => void overview.reload()} />
                           </td>
                           <td className="py-3 pr-4">
                             <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${info.className}`}>{info.label}</span>
