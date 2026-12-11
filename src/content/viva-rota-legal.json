@@ -17,7 +17,7 @@
         "title": "Sua conta",
         "paragraphs": [
           "Para navegar não é preciso conta. A conta serve para avaliar, conversar com quem anuncia pelas mensagens do app, guardar favoritos em qualquer aparelho, denunciar problemas e anunciar.",
-          "Você entra com o seu celular, por um código enviado pelo WhatsApp (a mensagem vem do número da AMT Sistemas, que desenvolve o app), ou com a sua conta Google. Não passe o código para ninguém: quem tem o código entra na conta.",
+          "Você entra com o seu celular, por um código enviado pelo WhatsApp (a mensagem vem do número da AMT Sistemas, que desenvolve o app). Não passe o código para ninguém: quem tem o código entra na conta.",
           "A mesma conta serve para usar o app e para anunciar. Você pode excluir a conta quando quiser, pelo próprio app."
         ]
       },
@@ -70,7 +70,6 @@
         "title": "Dados da conta",
         "paragraphs": [
           "Celular: para entrar com o código enviado pelo WhatsApp, sem senha. Só vira público se você publicar um anúncio (é o WhatsApp do anúncio).",
-          "E-mail e nome da conta Google, se você entrar com o Google.",
           "Nome: aparece nas suas avaliações como primeiro nome e inicial do sobrenome.",
           "Como você usa o app (para conhecer e contratar ou para anunciar; turista ou morador, se quiser informar): para mostrar o que é mais útil para você.",
           "Favoritos, avaliações e denúncias que você fizer.",
