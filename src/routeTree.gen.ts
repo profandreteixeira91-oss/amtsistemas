@@ -22,6 +22,8 @@ import { Route as OptioneIndexRouteImport } from './routes/optione.index'
 import { Route as CrmIndexRouteImport } from './routes/crm.index'
 import { Route as AmtAdminIndexRouteImport } from './routes/amt-admin.index'
 import { Route as WidgetSuporteRouteImport } from './routes/widget.suporte'
+import { Route as VivaRotaDosMilagresTermosRouteImport } from './routes/viva-rota-dos-milagres.termos'
+import { Route as VivaRotaDosMilagresPrivacidadeRouteImport } from './routes/viva-rota-dos-milagres.privacidade'
 import { Route as PortalTokenRouteImport } from './routes/portal.$token'
 import { Route as OptioneTesteGratisRouteImport } from './routes/optione.teste-gratis'
 import { Route as OptioneNovaChaveRouteImport } from './routes/optione.nova-chave'
@@ -162,6 +164,18 @@ const WidgetSuporteRoute = WidgetSuporteRouteImport.update({
   path: '/widget/suporte',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VivaRotaDosMilagresTermosRoute =
+  VivaRotaDosMilagresTermosRouteImport.update({
+    id: '/viva-rota-dos-milagres/termos',
+    path: '/viva-rota-dos-milagres/termos',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const VivaRotaDosMilagresPrivacidadeRoute =
+  VivaRotaDosMilagresPrivacidadeRouteImport.update({
+    id: '/viva-rota-dos-milagres/privacidade',
+    path: '/viva-rota-dos-milagres/privacidade',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const PortalTokenRoute = PortalTokenRouteImport.update({
   id: '/portal/$token',
   path: '/portal/$token',
@@ -600,6 +614,8 @@ export interface FileRoutesByFullPath {
   '/optione/nova-chave': typeof OptioneNovaChaveRoute
   '/optione/teste-gratis': typeof OptioneTesteGratisRoute
   '/portal/$token': typeof PortalTokenRoute
+  '/viva-rota-dos-milagres/privacidade': typeof VivaRotaDosMilagresPrivacidadeRoute
+  '/viva-rota-dos-milagres/termos': typeof VivaRotaDosMilagresTermosRoute
   '/widget/suporte': typeof WidgetSuporteRoute
   '/amt-admin/': typeof AmtAdminIndexRoute
   '/crm/': typeof CrmIndexRoute
@@ -686,6 +702,8 @@ export interface FileRoutesByTo {
   '/optione/nova-chave': typeof OptioneNovaChaveRoute
   '/optione/teste-gratis': typeof OptioneTesteGratisRoute
   '/portal/$token': typeof PortalTokenRoute
+  '/viva-rota-dos-milagres/privacidade': typeof VivaRotaDosMilagresPrivacidadeRoute
+  '/viva-rota-dos-milagres/termos': typeof VivaRotaDosMilagresTermosRoute
   '/widget/suporte': typeof WidgetSuporteRoute
   '/amt-admin': typeof AmtAdminIndexRoute
   '/crm': typeof CrmIndexRoute
@@ -776,6 +794,8 @@ export interface FileRoutesById {
   '/optione/nova-chave': typeof OptioneNovaChaveRoute
   '/optione/teste-gratis': typeof OptioneTesteGratisRoute
   '/portal/$token': typeof PortalTokenRoute
+  '/viva-rota-dos-milagres/privacidade': typeof VivaRotaDosMilagresPrivacidadeRoute
+  '/viva-rota-dos-milagres/termos': typeof VivaRotaDosMilagresTermosRoute
   '/widget/suporte': typeof WidgetSuporteRoute
   '/amt-admin/': typeof AmtAdminIndexRoute
   '/crm/': typeof CrmIndexRoute
@@ -867,6 +887,8 @@ export interface FileRouteTypes {
     | '/optione/nova-chave'
     | '/optione/teste-gratis'
     | '/portal/$token'
+    | '/viva-rota-dos-milagres/privacidade'
+    | '/viva-rota-dos-milagres/termos'
     | '/widget/suporte'
     | '/amt-admin/'
     | '/crm/'
@@ -953,6 +975,8 @@ export interface FileRouteTypes {
     | '/optione/nova-chave'
     | '/optione/teste-gratis'
     | '/portal/$token'
+    | '/viva-rota-dos-milagres/privacidade'
+    | '/viva-rota-dos-milagres/termos'
     | '/widget/suporte'
     | '/amt-admin'
     | '/crm'
@@ -1042,6 +1066,8 @@ export interface FileRouteTypes {
     | '/optione/nova-chave'
     | '/optione/teste-gratis'
     | '/portal/$token'
+    | '/viva-rota-dos-milagres/privacidade'
+    | '/viva-rota-dos-milagres/termos'
     | '/widget/suporte'
     | '/amt-admin/'
     | '/crm/'
@@ -1093,6 +1119,8 @@ export interface RootRouteChildren {
   OptioneNovaChaveRoute: typeof OptioneNovaChaveRoute
   OptioneTesteGratisRoute: typeof OptioneTesteGratisRoute
   PortalTokenRoute: typeof PortalTokenRoute
+  VivaRotaDosMilagresPrivacidadeRoute: typeof VivaRotaDosMilagresPrivacidadeRoute
+  VivaRotaDosMilagresTermosRoute: typeof VivaRotaDosMilagresTermosRoute
   WidgetSuporteRoute: typeof WidgetSuporteRoute
   OptioneIndexRoute: typeof OptioneIndexRoute
   ApiPublicVisitaRoute: typeof ApiPublicVisitaRoute
@@ -1200,6 +1228,20 @@ declare module '@tanstack/react-router' {
       path: '/widget/suporte'
       fullPath: '/widget/suporte'
       preLoaderRoute: typeof WidgetSuporteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/viva-rota-dos-milagres/termos': {
+      id: '/viva-rota-dos-milagres/termos'
+      path: '/viva-rota-dos-milagres/termos'
+      fullPath: '/viva-rota-dos-milagres/termos'
+      preLoaderRoute: typeof VivaRotaDosMilagresTermosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/viva-rota-dos-milagres/privacidade': {
+      id: '/viva-rota-dos-milagres/privacidade'
+      path: '/viva-rota-dos-milagres/privacidade'
+      fullPath: '/viva-rota-dos-milagres/privacidade'
+      preLoaderRoute: typeof VivaRotaDosMilagresPrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/portal/$token': {
@@ -1889,6 +1931,8 @@ const rootRouteChildren: RootRouteChildren = {
   OptioneNovaChaveRoute: OptioneNovaChaveRoute,
   OptioneTesteGratisRoute: OptioneTesteGratisRoute,
   PortalTokenRoute: PortalTokenRoute,
+  VivaRotaDosMilagresPrivacidadeRoute: VivaRotaDosMilagresPrivacidadeRoute,
+  VivaRotaDosMilagresTermosRoute: VivaRotaDosMilagresTermosRoute,
   WidgetSuporteRoute: WidgetSuporteRoute,
   OptioneIndexRoute: OptioneIndexRoute,
   ApiPublicVisitaRoute: ApiPublicVisitaRoute,

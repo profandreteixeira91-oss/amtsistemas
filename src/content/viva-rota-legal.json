@@ -1,0 +1,118 @@
+{
+  "contactEmail": "contato@amtsistemas.com.br",
+  "terms": {
+    "title": "Termos de uso",
+    "updated": "11/12/2026",
+    "intro": "O Viva Rota dos Milagres é um aplicativo da AMT Sistemas que ajuda turistas e moradores a encontrar lugares, empresas e prestadores de serviço da região da Rota dos Milagres, em Alagoas.",
+    "sections": [
+      {
+        "title": "O que o app faz e o que não faz",
+        "paragraphs": [
+          "O app mostra os anúncios e coloca você em contato direto com quem anuncia, pelas mensagens do app, pelo WhatsApp, por ligação ou pelas redes do anunciante.",
+          "O app não vende, não faz reservas e não recebe pagamentos entre clientes e anunciantes. Preço, reserva, pagamento e a prestação do serviço são combinados diretamente entre vocês, e a responsabilidade por eles é de quem oferece o serviço.",
+          "A ordem dos anúncios na busca não é paga."
+        ]
+      },
+      {
+        "title": "Sua conta",
+        "paragraphs": [
+          "Para navegar não é preciso conta. A conta serve para avaliar, conversar com quem anuncia pelas mensagens do app, guardar favoritos em qualquer aparelho, denunciar problemas e anunciar.",
+          "Você entra com o seu celular, por um código enviado pelo WhatsApp (a mensagem vem do número da AMT Sistemas, que desenvolve o app), ou com a sua conta Google. Não passe o código para ninguém: quem tem o código entra na conta.",
+          "A mesma conta serve para usar o app e para anunciar. Você pode excluir a conta quando quiser, pelo próprio app."
+        ]
+      },
+      {
+        "title": "Avaliações e o que você publica",
+        "paragraphs": [
+          "Avalie só o que você conheceu de verdade. Nas avaliações aparece o seu primeiro nome e a inicial do sobrenome.",
+          "Não é permitido publicar conteúdo ofensivo, discriminatório, falso, propaganda, golpes nem dados pessoais de outras pessoas. Não há tolerância com conteúdo ofensivo ou abusivo.",
+          "Qualquer pessoa com conta pode denunciar um anúncio ou uma avaliação. As denúncias são analisadas pela equipe, que pode ocultar o conteúdo, suspender o anúncio ou encerrar a conta de quem descumprir estes termos."
+        ]
+      },
+      {
+        "title": "Mensagens",
+        "paragraphs": [
+          "Pelo perfil de um anúncio você pode mandar mensagens para quem anuncia. Só o cliente começa a conversa; quem anuncia responde. Quem anuncia vê o seu primeiro nome e a inicial do sobrenome, nunca o seu telefone nem o seu e-mail.",
+          "As mesmas regras do conteúdo publicado valem para as mensagens. Não use as mensagens para propaganda, envio em massa, assédio ou golpes. Desconfie de pedidos de pagamento adiantado.",
+          "Qualquer um dos dois pode bloquear a conversa e denunciar uma mensagem recebida. A equipe do app lê apenas as mensagens denunciadas e pode retirá-las ou encerrar a conta de quem descumprir estes termos."
+        ]
+      },
+      {
+        "title": "Para quem anuncia",
+        "paragraphs": [
+          "As informações, fotos e preços do anúncio devem ser verdadeiros, atuais e seus. Fotos de outro negócio e anúncios repetidos não são permitidos.",
+          "O WhatsApp do anúncio é o telefone confirmado da sua conta.",
+          "O anúncio fica no ar com o cadastro completo e a assinatura mensal ativa, cobrada pela App Store ou pelo Google Play. O cancelamento é feito nos ajustes da sua conta Apple ou Google; sem assinatura ativa, o anúncio sai do ar.",
+          "O app não cobra comissão sobre os seus negócios."
+        ]
+      },
+      {
+        "title": "Mudanças nestes termos",
+        "paragraphs": [
+          "Quando estes termos mudarem, o app avisa e pede que você aceite a nova versão.",
+          "Estes termos seguem a legislação brasileira. Fale com a gente pelo e-mail contato@amtsistemas.com.br."
+        ]
+      }
+    ]
+  },
+  "privacy": {
+    "title": "Política de privacidade",
+    "updated": "11/12/2026",
+    "intro": "A AMT Sistemas é a controladora dos dados tratados no Viva Rota dos Milagres. Coletamos só o necessário para o app funcionar, conforme a Lei Geral de Proteção de Dados (LGPD).",
+    "sections": [
+      {
+        "title": "Sem conta",
+        "paragraphs": [
+          "Você navega sem se identificar. Os favoritos ficam guardados só no seu aparelho."
+        ]
+      },
+      {
+        "title": "Dados da conta",
+        "paragraphs": [
+          "Celular: para entrar com o código enviado pelo WhatsApp, sem senha. Só vira público se você publicar um anúncio (é o WhatsApp do anúncio).",
+          "E-mail e nome da conta Google, se você entrar com o Google.",
+          "Nome: aparece nas suas avaliações como primeiro nome e inicial do sobrenome.",
+          "Como você usa o app (para conhecer e contratar ou para anunciar; turista ou morador, se quiser informar): para mostrar o que é mais útil para você.",
+          "Favoritos, avaliações e denúncias que você fizer.",
+          "Mensagens que você trocar com anunciantes ou clientes: ficam guardadas para a conversa continuar em qualquer aparelho. Só as duas pessoas da conversa as leem; a equipe do app lê apenas uma mensagem denunciada, para decidir sobre a denúncia.",
+          "Aceite destes termos e, se você escolher, a autorização para receber novidades da região. Você pode desligar essa autorização quando quiser."
+        ]
+      },
+      {
+        "title": "Dados de quem anuncia",
+        "paragraphs": [
+          "Telefone confirmado por código: vira o WhatsApp público do anúncio.",
+          "Dados do anúncio (nome, descrição, fotos, horário, preços, endereço e ponto no mapa): são públicos enquanto o anúncio estiver no ar.",
+          "Situação da assinatura, informada pela Apple ou pelo Google. Não recebemos dados de cartão."
+        ]
+      },
+      {
+        "title": "Localização",
+        "paragraphs": [
+          "O app só pede a localização do aparelho com o app em uso e com a sua permissão, para marcar o ponto do seu anúncio no mapa. Guardamos apenas o ponto do anúncio, não a sua localização."
+        ]
+      },
+      {
+        "title": "Com quem compartilhamos",
+        "paragraphs": [
+          "Com os prestadores que mantêm o app funcionando (hospedagem do banco de dados e envio do código pelo WhatsApp, feito pela AMT Sistemas) e com a Apple e o Google, no caso da assinatura. Não vendemos dados.",
+          "Se você ligar os avisos de mensagem nova, o aviso (nome de quem escreveu e o começo da mensagem) passa pelo serviço de notificações da Expo e da Apple ou do Google para chegar ao seu celular. Você pode desligar os avisos nos ajustes do celular."
+        ]
+      },
+      {
+        "title": "Por quanto tempo",
+        "paragraphs": [
+          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens e anúncios, com as fotos (as conversas são apagadas também para a outra pessoa).",
+          "Registros que a lei manda guardar (como os registros de acesso previstos no Marco Civil da Internet) ficam pelo prazo legal."
+        ]
+      },
+      {
+        "title": "Seus direitos",
+        "paragraphs": [
+          "Você pode ver e corrigir seus dados em Conta › Meus dados e excluir a conta em Conta › Excluir minha conta.",
+          "Para outros pedidos previstos na LGPD (como uma cópia dos seus dados): Fale com a gente pelo e-mail contato@amtsistemas.com.br."
+        ]
+      }
+    ]
+  }
+}
