@@ -92,9 +92,10 @@
         ]
       },
       {
-        "title": "Números dos anúncios e \"Meu dia\"",
+        "title": "Números dos anúncios, buscas e \"Meu dia\"",
         "paragraphs": [
           "Quando alguém abre um anúncio ou toca em WhatsApp, ligar, \"Como chegar\", Instagram, site ou compartilhar, somamos 1 ao total do dia daquele anúncio, para o anunciante ver o movimento. Não guardamos quem foi, nem o aparelho, nem a localização.",
+          "Quando uma busca não encontra nada, guardamos o texto buscado, a cidade e a categoria escolhidas e somamos 1 ao total do dia, para saber quais negócios faltam no app. Não guardamos quem buscou, e textos com números longos, e-mail ou link são descartados.",
           "A lista \"Meu dia\" fica só no seu celular e não é enviada para nós."
         ]
       },
