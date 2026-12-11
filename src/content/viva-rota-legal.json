@@ -88,7 +88,14 @@
       {
         "title": "Localização",
         "paragraphs": [
-          "O app só pede a localização do aparelho com o app em uso e com a sua permissão, para marcar o ponto do seu anúncio no mapa. Guardamos apenas o ponto do anúncio, não a sua localização."
+          "O app só pede a localização do aparelho com o app em uso, com a sua permissão e quando você toca em \"Perto de mim\" ou marca o ponto do seu anúncio. Ela serve para mostrar o que está perto e a distância até cada lugar, e não sai do seu celular. Guardamos apenas o ponto do anúncio, nunca a sua localização."
+        ]
+      },
+      {
+        "title": "Números dos anúncios e \"Meu dia\"",
+        "paragraphs": [
+          "Quando alguém abre um anúncio ou toca em WhatsApp, ligar, \"Como chegar\", Instagram, site ou compartilhar, somamos 1 ao total do dia daquele anúncio, para o anunciante ver o movimento. Não guardamos quem foi, nem o aparelho, nem a localização.",
+          "A lista \"Meu dia\" fica só no seu celular e não é enviada para nós."
         ]
       },
       {
