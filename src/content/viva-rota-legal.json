@@ -42,8 +42,9 @@
         "paragraphs": [
           "As informações, fotos e preços do anúncio devem ser verdadeiros, atuais e seus. Fotos de outro negócio e anúncios repetidos não são permitidos: o app recusa publicar um anúncio com o mesmo nome de outro na mesma localidade ou com o CNPJ de outro anúncio.",
           "O WhatsApp do anúncio é o telefone confirmado da sua conta.",
+          "Para publicar, quem presta serviço informa o CPF e a data de nascimento, e a empresa informa o CNPJ. O CPF precisa estar regular e o CNPJ ativo na Receita Federal, que é onde conferimos os dados; o nome da conta precisa ser o do CPF e é preciso ter 18 anos ou mais. Cada CPF ou CNPJ fica em uma só conta.",
           "A assinatura é da conta, mensal, cobrada pela App Store ou pelo Google Play, em três planos: R$ 29,90 (1 anúncio no ar), R$ 49,90 (2 anúncios) e R$ 89,90 (anúncios ilimitados).",
-          "Os primeiros 30 dias são grátis, uma vez por número de celular, contados a partir da primeira publicação de um anúncio. Excluir a conta e criar outra com o mesmo celular não renova o período grátis.",
+          "Os primeiros 30 dias são grátis, uma vez por número de celular e por CPF ou CNPJ, contados a partir da primeira publicação de um anúncio. Excluir a conta e criar outra, com o mesmo celular ou o mesmo documento, não renova o período grátis.",
           "O anúncio fica no ar com o cadastro completo e o período grátis ou um plano ativo. Sem assinatura ativa, ou com mais anúncios publicados do que o plano cobre, o anúncio fica oculto (ficam no ar os publicados primeiro) e volta ao ar quando a assinatura for regularizada: ele não é apagado por falta de pagamento. O cancelamento é feito nos ajustes da sua conta Apple ou Google.",
           "O app não cobra comissão sobre os seus negócios."
         ]
@@ -85,7 +86,9 @@
           "Telefone confirmado por código: vira o WhatsApp público do anúncio.",
           "Dados do anúncio (nome, descrição, fotos, horário, preços, endereço e ponto no mapa): são públicos enquanto o anúncio estiver no ar.",
           "Plano e situação da assinatura, informados pela Apple ou pelo Google. Não recebemos dados de cartão.",
-          "Para o período grátis valer uma só vez por celular, guardamos um código gerado a partir do número (um resumo criptográfico, do qual não se recupera o número) e a data do período grátis, também depois de a conta ser excluída."
+          "CPF (prestador de serviço): conferido na Consulta CPF da Receita Federal, feita pela Serpro, com a data de nascimento. Não guardamos o CPF por inteiro nem a data de nascimento: só a versão mascarada (***.456.789-**) e um código gerado a partir do CPF com uma chave secreta, para ele ficar em uma só conta. O CPF não aparece no anúncio.",
+          "CNPJ (empresa): conferido na base pública da Receita Federal (pelas consultas da BrasilAPI ou da CNPJá). Guardamos o CNPJ, a razão social, o nome fantasia e a cidade, e o anúncio mostra o selo \"Empresa com CNPJ\".",
+          "Para o período grátis valer uma só vez por celular e por documento, guardamos códigos gerados a partir do número do celular e do CPF ou CNPJ (resumos criptográficos, dos quais não se recupera o número) e a data do período grátis, também depois de a conta ser excluída."
         ]
       },
       {
@@ -106,13 +109,14 @@
         "title": "Com quem compartilhamos",
         "paragraphs": [
           "Com os prestadores que mantêm o app funcionando (hospedagem do banco de dados e envio do código pelo WhatsApp, feito pela AMT Sistemas) e com a Apple e o Google, no caso da assinatura. Não vendemos dados.",
+          "Para conferir o documento de quem anuncia: o CPF e a data de nascimento vão para a Serpro (Consulta CPF da Receita Federal), e o CNPJ vai para a BrasilAPI ou a CNPJá, que consultam a base pública da Receita Federal.",
           "Se você ligar os avisos de mensagem nova, o aviso (nome de quem escreveu e o começo da mensagem) passa pelo serviço de notificações da Expo e da Apple ou do Google para chegar ao seu celular. Você pode desligar os avisos nos ajustes do celular."
         ]
       },
       {
         "title": "Por quanto tempo",
         "paragraphs": [
-          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens e anúncios, com as fotos (as conversas são apagadas também para a outra pessoa). Fica só o código do período grátis descrito acima, sem nenhum outro dado seu.",
+          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens e anúncios, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis descritos acima, sem nenhum outro dado seu.",
           "Registros que a lei manda guardar (como os registros de acesso previstos no Marco Civil da Internet) ficam pelo prazo legal."
         ]
       },
