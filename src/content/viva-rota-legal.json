@@ -2,7 +2,7 @@
   "contactEmail": "contato@amtsistemas.com.br",
   "terms": {
     "title": "Termos de uso",
-    "updated": "11/12/2026",
+    "updated": "13/12/2026",
     "intro": "O Viva Rota dos Milagres é um aplicativo da AMT Sistemas que ajuda turistas e moradores a encontrar lugares, empresas e prestadores de serviço da região da Rota dos Milagres, em Alagoas.",
     "sections": [
       {
@@ -38,6 +38,15 @@
         ]
       },
       {
+        "title": "Classificados",
+        "paragraphs": [
+          "Nos Classificados, moradores e comerciantes da região anunciam itens para vender, alugar (só imóveis) ou doar. Anunciar é grátis: cada conta pode ter até 5 itens no ar ao mesmo tempo, com até 6 fotos cada. O item fica no ar por 30 dias e pode ser renovado nos últimos dias ou depois de vencer.",
+          "O app é só a vitrine: não intermedia a conversa, a venda, a entrega nem o pagamento, e não responde pelo item, pelo preço ou pelo negócio feito. Quem se interessa fala direto com quem anunciou pelo WhatsApp, que é o telefone confirmado da conta e aparece no classificado junto com o primeiro nome e a inicial do sobrenome.",
+          "O item precisa ser real, seu (ou que você pode vender) e estar descrito com fotos suas e verdadeiras. Não é permitido anunciar armas e munição, remédios e produtos de saúde controlados, bebida alcoólica, cigarro e vape, animais à venda (animais só para doação), produtos piratas, falsificados ou de origem duvidosa, documentos, serviços (que têm o anúncio próprio, de empresa ou prestador) nem nada ilegal.",
+          "Qualquer pessoa com conta pode denunciar um classificado. A equipe pode retirá-lo, com o motivo mostrado a quem anunciou, e encerrar a conta de quem descumprir estes termos. Veja o item antes de pagar e desconfie de pedidos de pagamento adiantado."
+        ]
+      },
+      {
         "title": "Para quem anuncia",
         "paragraphs": [
           "As informações, fotos e preços do anúncio devem ser verdadeiros, atuais e seus. Fotos de outro negócio e anúncios repetidos não são permitidos: o app recusa publicar um anúncio com o mesmo nome de outro na mesma localidade ou com o CNPJ de outro anúncio.",
@@ -60,7 +69,7 @@
   },
   "privacy": {
     "title": "Política de privacidade",
-    "updated": "11/12/2026",
+    "updated": "13/12/2026",
     "intro": "A AMT Sistemas é a controladora dos dados tratados no Viva Rota dos Milagres. Coletamos só o necessário para o app funcionar, conforme a Lei Geral de Proteção de Dados (LGPD).",
     "sections": [
       {
@@ -72,7 +81,7 @@
       {
         "title": "Dados da conta",
         "paragraphs": [
-          "Celular: para entrar com o código enviado pelo WhatsApp, sem senha. Só vira público se você publicar um anúncio (é o WhatsApp do anúncio).",
+          "Celular: para entrar com o código enviado pelo WhatsApp, sem senha. Só vira público se você publicar um anúncio ou um classificado (é o WhatsApp do anúncio ou do classificado).",
           "Nome: aparece nas suas avaliações como primeiro nome e inicial do sobrenome.",
           "Como você usa o app (para conhecer e contratar ou para anunciar; turista ou morador, se quiser informar): para mostrar o que é mais útil para você.",
           "Favoritos, avaliações e denúncias que você fizer.",
@@ -89,6 +98,13 @@
           "CPF (prestador de serviço): conferimos se o número é válido e se já está em outra conta, sem enviá-lo a ninguém. Não guardamos o CPF por inteiro: só a versão mascarada (***.456.789-**) e um código gerado a partir do CPF com uma chave secreta, para ele ficar em uma só conta. O CPF não aparece no anúncio.",
           "CNPJ (empresa): conferido na base pública da Receita Federal (pelas consultas da BrasilAPI ou da CNPJá). Guardamos o CNPJ, a razão social, o nome fantasia e a cidade, e o anúncio mostra o selo \"Empresa com CNPJ\".",
           "Para o período grátis valer uma só vez por celular e por documento, guardamos códigos gerados a partir do número do celular e do CPF ou CNPJ (resumos criptográficos, dos quais não se recupera o número) e a data do período grátis, também depois de a conta ser excluída."
+        ]
+      },
+      {
+        "title": "Classificados",
+        "paragraphs": [
+          "Título, descrição, fotos, preço, categoria, cidade e bairro do classificado ficam públicos enquanto ele estiver no ar, com o seu primeiro nome, a inicial do sobrenome e o WhatsApp da conta.",
+          "Depois de vencer, ser marcado como vendido ou retirado pela moderação, o classificado sai da vitrine e fica só em Meus classificados, até você apagá-lo ou excluir a conta."
         ]
       },
       {
@@ -116,7 +132,7 @@
       {
         "title": "Por quanto tempo",
         "paragraphs": [
-          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens e anúncios, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis descritos acima, sem nenhum outro dado seu.",
+          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens, anúncios e classificados, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis descritos acima, sem nenhum outro dado seu.",
           "Registros que a lei manda guardar (como os registros de acesso previstos no Marco Civil da Internet) ficam pelo prazo legal."
         ]
       },
