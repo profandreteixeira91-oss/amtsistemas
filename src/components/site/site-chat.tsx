@@ -123,7 +123,11 @@ export function SiteChat() {
     setBusy(true);
     setError("");
     try {
-      const r = await siteChat<{ token: string; messages: ChatMessage[] }>("site_start", form);
+      const r = await siteChat<{ token: string; messages: ChatMessage[] }>("site_start", {
+        ...form,
+        // Origem do contato no /admin: a página do site em que a conversa começou.
+        page: `${window.location.pathname}${window.location.search}`.slice(0, 200),
+      });
       setToken(r.token);
       setMessages(r.messages);
       writeStored({ token: r.token, seen: "" });

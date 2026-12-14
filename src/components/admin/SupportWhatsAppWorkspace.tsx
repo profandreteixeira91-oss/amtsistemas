@@ -67,6 +67,9 @@ type Chat = {
   follow_up_note: string | null;
   bot_handoff_at?: string | null;
   bot_paused_until?: string | null;
+  /** De onde veio o contato (support-inbox/origin.ts). */
+  lead_origin?: string | null;
+  lead_origin_detail?: { app?: string | null; ad_title?: string | null; source_url?: string | null; page?: string | null; manual?: boolean } | null;
 };
 type Message = {
   id: string;
@@ -96,16 +99,35 @@ type AcademySummary = {
   open_tickets: Array<{ id: string; code: string; subject: string; status: string; priority: string | null; last_message_at: string }>;
 };
 
-type Filter = "todas" | "nao_lidas" | "chamados" | "academias" | "sem_academia" | "retorno" | "arquivadas";
+type Filter = "todas" | "nao_lidas" | "chamados" | "academias" | "sem_academia" | "anuncios" | "retorno" | "arquivadas";
 const FILTERS: Array<{ key: Filter; label: string }> = [
   { key: "todas", label: "Todas" },
   { key: "nao_lidas", label: "Não lidas" },
   { key: "chamados", label: "Chamados" },
   { key: "academias", label: "Academias" },
   { key: "sem_academia", label: "Sem academia" },
+  { key: "anuncios", label: "Vieram de anúncio" },
   { key: "retorno", label: "Retorno agendado" },
   { key: "arquivadas", label: "Arquivadas" },
 ];
+/** Origem do contato: etiqueta na lista e no topo da conversa. Mesmas chaves de support-inbox/origin.ts. */
+const ORIGINS: Array<{ key: string; label: string; className: string }> = [
+  { key: "meta_ad", label: "Anúncio", className: "bg-fuchsia-100 text-fuchsia-800" },
+  { key: "instagram", label: "Instagram", className: "bg-pink-100 text-pink-800" },
+  { key: "facebook", label: "Facebook", className: "bg-indigo-100 text-indigo-800" },
+  { key: "google", label: "Google", className: "bg-amber-100 text-amber-900" },
+  { key: "site", label: "Site", className: "bg-teal-100 text-teal-800" },
+  { key: "site_chat", label: "Chat do site", className: "bg-teal-100 text-teal-800" },
+  { key: "referral", label: "Indicação", className: "bg-lime-100 text-lime-800" },
+  { key: "direct", label: "Direto", className: "bg-slate-100 text-slate-600" },
+];
+function originBadge(c: Pick<Chat, "lead_origin" | "lead_origin_detail">) {
+  const o = ORIGINS.find((x) => x.key === c.lead_origin);
+  if (!o || o.key === "direct") return null;
+  const app = c.lead_origin_detail?.app;
+  const label = o.key === "meta_ad" && app ? `Anúncio ${app === "instagram" ? "Instagram" : "Facebook"}` : o.label;
+  return { label, className: o.className };
+}
 const CHAT_TAGS = ["Site", "Dúvida", "Erro", "Financeiro", "Implantação", "Comercial", "Urgente"];
 const GROUP_LABEL: Record<string, { label: string; className: string }> = {
   pagante: { label: "Pagante", className: "bg-emerald-50 text-emerald-700" },
@@ -295,9 +317,13 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
                         <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white">{c.unread_count}</span>
                       ) : null}
                     </span>
-                    {c.academy || c.tags.length || c.follow_up_at ? (
+                    {c.academy || c.tags.length || c.follow_up_at || originBadge(c) ? (
                       <span className="mt-0.5 flex flex-wrap gap-1">
                         {c.academy ? <span className="rounded bg-blue-50 px-1.5 text-[10px] font-medium text-blue-700">Academia</span> : null}
+                        {(() => {
+                          const b = originBadge(c);
+                          return b ? <span className={`rounded px-1.5 text-[10px] font-medium ${b.className}`}>{b.label}</span> : null;
+                        })()}
                         {c.tags.map((t) => (
                           <span key={t} className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-600">{t}</span>
                         ))}
@@ -695,6 +721,7 @@ function Conversation({ chatId, onBack, onChanged }: { chatId: string; onBack: (
               {chat.phone_normalized ? `+${chat.phone_normalized}` : "Telefone oculto pelo WhatsApp"}
               {chat.academy && chat.name ? ` · ${chat.name}` : ""}
             </div>
+            <OriginLine chat={chat} onChange={(lead_origin) => void update({ lead_origin })} />
           </div>
           <ChatBotToggle chat={chat} onUpdate={update} />
           <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setFollowOpen((v) => !v)}>
@@ -1136,5 +1163,36 @@ function LinkAcademyModal({ chat, onClose, onDone }: { chat: Chat; onClose: () =
         {list !== null && options.length === 0 ? <p className="p-3 text-sm text-slate-500">Nenhuma academia encontrada.</p> : null}
       </div>
     </Modal>
+  );
+}
+
+/** Origem do contato no topo da conversa: o que foi detectado (anúncio, site…) e a troca à mão. */
+function OriginLine({ chat, onChange }: { chat: Chat; onChange: (origin: string | null) => void }) {
+  const d = chat.lead_origin_detail ?? null;
+  const detail =
+    chat.lead_origin === "meta_ad"
+      ? [d?.ad_title, d?.source_url].filter(Boolean).join(" · ")
+      : chat.lead_origin === "site_chat" && d?.page
+        ? d.page
+        : "";
+  return (
+    <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+      <span className="shrink-0">Origem:</span>
+      <select
+        value={chat.lead_origin ?? ""}
+        onChange={(e) => onChange(e.target.value || null)}
+        title="De onde o contato veio (detectado na 1ª mensagem; dá para trocar à mão)"
+        className="h-6 rounded border border-slate-200 bg-white px-1 text-[11px] text-slate-700"
+      >
+        <option value="">Não identificada</option>
+        {ORIGINS.map((o) => (
+          <option key={o.key} value={o.key}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      {detail ? <span className="truncate" title={detail}>{detail}</span> : null}
+      {d?.manual ? <span className="shrink-0 italic">(marcada à mão)</span> : null}
+    </div>
   );
 }

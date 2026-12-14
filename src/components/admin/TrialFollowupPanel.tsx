@@ -3,9 +3,11 @@ import { CalendarPlus, CheckCircle2, Clock, Loader2, MessageCircleMore, OctagonX
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { inbox } from "@/lib/support-inbox";
+import { TrialLeadsTab, type LeadsOverview } from "./TrialLeadsTab";
 import { TrialOnboardingTab, type OnboardingOverview } from "./TrialOnboardingTab";
 
-// Follow-up do teste grátis (função support-inbox), em duas abas:
+// Follow-up do teste grátis (função support-inbox), em três abas:
+// - Leads (leads.ts, TrialLeadsTab): quem recebeu o link do teste no WhatsApp e ainda não criou a conta;
 // - Boas-vindas (onboarding.ts, TrialOnboardingTab): mensagens durante o teste sobre a implantação e os primeiros passos;
 // - Depois do teste (followup.ts): mensagens nos dias 1, 3 e 7 depois do fim do teste para quem não assinou o Dojo
 //   Manager. Aqui o dono liga/desliga, vê a fila e libera +7 dias.
@@ -47,19 +49,22 @@ export function TrialFollowupButton({ onOpenChat }: { onOpenChat?: (chatId: stri
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Overview | null>(null);
   const [onboarding, setOnboarding] = useState<OnboardingOverview | null>(null);
+  const [leads, setLeads] = useState<LeadsOverview | null>(null);
   useEffect(() => {
     // Só para o selo do botão (pedidos de +7 dias aguardando) e a bolinha de ligado.
     void inbox<Overview>("followup_overview").then(setData).catch(() => setData(null));
     void inbox<OnboardingOverview>("onboarding_overview").then(setOnboarding).catch(() => setOnboarding(null));
+    void inbox<LeadsOverview>("leads_overview").then(setLeads).catch(() => setLeads(null));
   }, [open]);
-  const enabled = (data?.settings.enabled ?? false) || (onboarding?.settings.enabled ?? false);
-  const waiting = (data?.items ?? []).filter((i) => i.stopped?.reason === "extension_requested").length;
+  const enabled = (data?.settings.enabled ?? false) || (onboarding?.settings.enabled ?? false) || (leads?.settings.enabled ?? false);
+  // Pedidos de +7 dias e leads que escreveram e esperam resposta da equipe.
+  const waiting = (data?.items ?? []).filter((i) => i.stopped?.reason === "extension_requested").length + (leads?.summary.waiting_team ?? 0);
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        title="Boas-vindas durante o teste grátis e mensagens para quem testou e não assinou"
+        title="Leads que receberam o link do teste, boas-vindas durante o teste grátis e mensagens para quem testou e não assinou"
         className={`relative inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${enabled ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}
       >
         <MessageCircleMore className="h-4 w-4" />
@@ -69,21 +74,22 @@ export function TrialFollowupButton({ onOpenChat }: { onOpenChat?: (chatId: stri
           <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-amber-500 px-1 text-[11px] font-bold text-white">{waiting}</span>
         ) : null}
       </button>
-      <TrialFollowupSheet open={open} onOpenChange={setOpen} onOpenChat={onOpenChat} onData={setData} onOnboardingData={setOnboarding} />
+      <TrialFollowupSheet open={open} onOpenChange={setOpen} onOpenChat={onOpenChat} onData={setData} onOnboardingData={setOnboarding} onLeadsData={setLeads} />
     </>
   );
 }
 
 function TrialFollowupSheet({
-  open, onOpenChange, onOpenChat, onData, onOnboardingData,
+  open, onOpenChange, onOpenChat, onData, onOnboardingData, onLeadsData,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onOpenChat?: (chatId: string) => void;
   onData: (d: Overview) => void;
   onOnboardingData: (d: OnboardingOverview) => void;
+  onLeadsData: (d: LeadsOverview) => void;
 }) {
-  const [tab, setTab] = useState<"welcome" | "after">("welcome");
+  const [tab, setTab] = useState<"leads" | "welcome" | "after">("leads");
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -129,12 +135,12 @@ function TrialFollowupSheet({
         <SheetHeader>
           <SheetTitle className="text-slate-950">Follow-up do teste grátis</SheetTitle>
           <SheetDescription className="text-slate-600">
-            Mensagens automáticas pelo WhatsApp do suporte: boas-vindas durante o teste e lembretes para quem testou e não assinou.
+            Mensagens automáticas pelo WhatsApp do suporte: leads que receberam o link do teste, boas-vindas durante o teste e lembretes para quem testou e não assinou.
           </SheetDescription>
         </SheetHeader>
 
         <div className="mt-4 inline-flex rounded-lg border border-slate-200 bg-white p-0.5" role="tablist" aria-label="Sequência">
-          {([["welcome", "Boas-vindas (durante o teste)"], ["after", "Depois do teste"]] as const).map(([key, label]) => (
+          {([["leads", "Leads (antes da conta)"], ["welcome", "Boas-vindas (durante o teste)"], ["after", "Depois do teste"]] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -151,7 +157,9 @@ function TrialFollowupSheet({
           ))}
         </div>
 
-        {tab === "welcome" ? (
+        {tab === "leads" ? (
+          <div className="mt-4">{open ? <TrialLeadsTab onOpenChat={onOpenChat} onData={onLeadsData} /> : null}</div>
+        ) : tab === "welcome" ? (
           <div className="mt-4">{open ? <TrialOnboardingTab onOpenChat={onOpenChat} onData={onOnboardingData} /> : null}</div>
         ) : (
         <div className="mt-4 space-y-4">
