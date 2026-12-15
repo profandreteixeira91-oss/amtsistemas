@@ -157,7 +157,8 @@ type Sistema = {
   url?: string;
   /** Texto do link nos detalhes. */
   cta?: string;
-  interno?: boolean;
+  /** Página deste site: o link abre na mesma aba, pelo roteador. */
+  interno?: "/optione" | "/viva-rota-dos-milagres";
   /** Sistema feito sob medida para um cliente (portfólio), não um produto da AMT. */
   cliente?: boolean;
   /** Loja virtual (não entra como software nos dados estruturados). */
@@ -183,7 +184,7 @@ const sistemas: Sistema[] = [
       "/optione/sistema-visao-geral-640.webp 640w, /optione/sistema-visao-geral-960.webp 960w, /optione/sistema-visao-geral-1280.webp 1280w",
     url: "/optione",
     cta: "Conhecer o OptiOne",
-    interno: true,
+    interno: "/optione",
     selo: "Teste grátis de 14 dias",
   },
   {
@@ -202,6 +203,26 @@ const sistemas: Sistema[] = [
       "/assets/screenshot-dojo-manager-painel-640.webp 640w, /assets/screenshot-dojo-manager-painel.webp 1284w",
     url: "https://amtdojomanager.com.br/dojo",
     cta: "Conhecer o Dojo Manager",
+  },
+  {
+    nome: "Viva Rota dos Milagres",
+    segmento: "Turismo e serviços · App",
+    descricao:
+      "App que conecta moradores e turistas da Rota dos Milagres (AL) a pousadas, restaurantes, passeios e prestadores de serviço.",
+    destaques: [
+      "Busca, mapa e contato direto pelo WhatsApp",
+      "Tempo, marés e piscinas naturais da região",
+      "Classificados e telefones úteis de cada cidade",
+      "Em português, inglês e espanhol, instalável no celular",
+    ],
+    logo: "/viva-rota/icone-viva-rota-96.webp",
+    screenshot: "/viva-rota/screenshot-viva-rota-app-1280.webp",
+    screenshotSrcSet:
+      "/viva-rota/screenshot-viva-rota-app-640.webp 640w, /viva-rota/screenshot-viva-rota-app-1280.webp 1280w",
+    url: "/viva-rota-dos-milagres",
+    cta: "Conhecer o Viva Rota",
+    interno: "/viva-rota-dos-milagres",
+    selo: "Grátis para moradores e turistas",
   },
   {
     nome: "AMT Fight Wear",
@@ -638,7 +659,7 @@ function SistemaCard({
               )}
               {s.url &&
                 (s.interno ? (
-                  <Link to="/optione" className={linkClasse}>
+                  <Link to={s.interno} className={linkClasse}>
                     {s.cta ?? "Conhecer"} <ArrowRight className="h-4 w-4" />
                   </Link>
                 ) : (
