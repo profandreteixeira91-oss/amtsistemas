@@ -59,6 +59,14 @@ export const PUBLIC_PAGES: Array<{
     priority: "0.7",
   },
   {
+    path: "/viva-rota-dos-milagres",
+    title: "Viva Rota dos Milagres",
+    summary:
+      "App guia de São Miguel dos Milagres, Porto de Pedras e Passo de Camaragibe (AL): onde comer, ficar, passeios e serviços; para anunciantes, 30 dias grátis e planos a partir de R$ 29,90 por mês.",
+    lastmod: "2026-12-15",
+    priority: "0.8",
+  },
+  {
     path: "/termos",
     title: "Termos de Serviço",
     summary: "Termos e condições de uso dos sistemas e serviços da AMT Sistemas.",

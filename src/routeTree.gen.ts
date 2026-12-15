@@ -18,6 +18,7 @@ import { Route as DescadastroRouteImport } from './routes/descadastro'
 import { Route as CrmRouteImport } from './routes/crm'
 import { Route as AmtAdminRouteImport } from './routes/amt-admin'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as VivaRotaDosMilagresIndexRouteImport } from './routes/viva-rota-dos-milagres.index'
 import { Route as OptioneIndexRouteImport } from './routes/optione.index'
 import { Route as CrmIndexRouteImport } from './routes/crm.index'
 import { Route as AmtAdminIndexRouteImport } from './routes/amt-admin.index'
@@ -144,6 +145,12 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VivaRotaDosMilagresIndexRoute =
+  VivaRotaDosMilagresIndexRouteImport.update({
+    id: '/viva-rota-dos-milagres/',
+    path: '/viva-rota-dos-milagres/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const OptioneIndexRoute = OptioneIndexRouteImport.update({
   id: '/optione/',
   path: '/optione/',
@@ -620,6 +627,7 @@ export interface FileRoutesByFullPath {
   '/amt-admin/': typeof AmtAdminIndexRoute
   '/crm/': typeof CrmIndexRoute
   '/optione/': typeof OptioneIndexRoute
+  '/viva-rota-dos-milagres/': typeof VivaRotaDosMilagresIndexRoute
   '/admin/auditoria': typeof AdminPainelAuditoriaRoute
   '/admin/desenvolvimento': typeof AdminPainelDesenvolvimentoRoute
   '/admin/ferramentas': typeof AdminPainelFerramentasRoute
@@ -708,6 +716,7 @@ export interface FileRoutesByTo {
   '/amt-admin': typeof AmtAdminIndexRoute
   '/crm': typeof CrmIndexRoute
   '/optione': typeof OptioneIndexRoute
+  '/viva-rota-dos-milagres': typeof VivaRotaDosMilagresIndexRoute
   '/admin/auditoria': typeof AdminPainelAuditoriaRoute
   '/admin/desenvolvimento': typeof AdminPainelDesenvolvimentoRoute
   '/admin/ferramentas': typeof AdminPainelFerramentasRoute
@@ -800,6 +809,7 @@ export interface FileRoutesById {
   '/amt-admin/': typeof AmtAdminIndexRoute
   '/crm/': typeof CrmIndexRoute
   '/optione/': typeof OptioneIndexRoute
+  '/viva-rota-dos-milagres/': typeof VivaRotaDosMilagresIndexRoute
   '/admin/_painel/auditoria': typeof AdminPainelAuditoriaRoute
   '/admin/_painel/desenvolvimento': typeof AdminPainelDesenvolvimentoRoute
   '/admin/_painel/ferramentas': typeof AdminPainelFerramentasRoute
@@ -893,6 +903,7 @@ export interface FileRouteTypes {
     | '/amt-admin/'
     | '/crm/'
     | '/optione/'
+    | '/viva-rota-dos-milagres/'
     | '/admin/auditoria'
     | '/admin/desenvolvimento'
     | '/admin/ferramentas'
@@ -981,6 +992,7 @@ export interface FileRouteTypes {
     | '/amt-admin'
     | '/crm'
     | '/optione'
+    | '/viva-rota-dos-milagres'
     | '/admin/auditoria'
     | '/admin/desenvolvimento'
     | '/admin/ferramentas'
@@ -1072,6 +1084,7 @@ export interface FileRouteTypes {
     | '/amt-admin/'
     | '/crm/'
     | '/optione/'
+    | '/viva-rota-dos-milagres/'
     | '/admin/_painel/auditoria'
     | '/admin/_painel/desenvolvimento'
     | '/admin/_painel/ferramentas'
@@ -1123,6 +1136,7 @@ export interface RootRouteChildren {
   VivaRotaDosMilagresTermosRoute: typeof VivaRotaDosMilagresTermosRoute
   WidgetSuporteRoute: typeof WidgetSuporteRoute
   OptioneIndexRoute: typeof OptioneIndexRoute
+  VivaRotaDosMilagresIndexRoute: typeof VivaRotaDosMilagresIndexRoute
   ApiPublicVisitaRoute: typeof ApiPublicVisitaRoute
   ApiPublicHooksAsaasRoute: typeof ApiPublicHooksAsaasRoute
   ApiPublicHooksAsaasTickRoute: typeof ApiPublicHooksAsaasTickRoute
@@ -1200,6 +1214,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/viva-rota-dos-milagres/': {
+      id: '/viva-rota-dos-milagres/'
+      path: '/viva-rota-dos-milagres'
+      fullPath: '/viva-rota-dos-milagres/'
+      preLoaderRoute: typeof VivaRotaDosMilagresIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/optione/': {
@@ -1935,6 +1956,7 @@ const rootRouteChildren: RootRouteChildren = {
   VivaRotaDosMilagresTermosRoute: VivaRotaDosMilagresTermosRoute,
   WidgetSuporteRoute: WidgetSuporteRoute,
   OptioneIndexRoute: OptioneIndexRoute,
+  VivaRotaDosMilagresIndexRoute: VivaRotaDosMilagresIndexRoute,
   ApiPublicVisitaRoute: ApiPublicVisitaRoute,
   ApiPublicHooksAsaasRoute: ApiPublicHooksAsaasRoute,
   ApiPublicHooksAsaasTickRoute: ApiPublicHooksAsaasTickRoute,

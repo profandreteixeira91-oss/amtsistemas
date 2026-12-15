@@ -2,7 +2,7 @@
   "contactEmail": "contato@amtsistemas.com.br",
   "terms": {
     "title": "Termos de uso",
-    "updated": "13/12/2026",
+    "updated": "15/12/2026",
     "intro": "O Viva Rota dos Milagres é um aplicativo da AMT Sistemas que ajuda turistas e moradores a encontrar lugares, empresas e prestadores de serviço da região da Rota dos Milagres, em Alagoas.",
     "sections": [
       {
@@ -52,9 +52,11 @@
           "As informações, fotos e preços do anúncio devem ser verdadeiros, atuais e seus. Fotos de outro negócio e anúncios repetidos não são permitidos: o app recusa publicar um anúncio com o mesmo nome de outro na mesma localidade ou com o CNPJ de outro anúncio.",
           "O WhatsApp do anúncio é o telefone confirmado da sua conta.",
           "Para publicar, quem presta serviço informa o próprio CPF e a empresa informa o CNPJ, que precisa estar ativo na Receita Federal, onde o conferimos. É preciso ter 18 anos ou mais, e informar o CPF ou o CNPJ de outra pessoa ou empresa é proibido. Cada CPF ou CNPJ fica em uma só conta.",
-          "A assinatura é da conta, mensal, cobrada pela App Store ou pelo Google Play, em três planos: R$ 29,90 (1 anúncio no ar), R$ 49,90 (2 anúncios) e R$ 89,90 (anúncios ilimitados).",
+          "A assinatura é da conta, mensal, paga à AMT Sistemas pelo Mercado Pago, por PIX a cada mês ou no cartão de crédito com cobrança automática, em três planos: R$ 29,90 (1 anúncio no ar), R$ 49,90 (2 anúncios) e R$ 89,90 (anúncios ilimitados). Na versão do app baixada da App Store ou do Google Play, a assinatura feita por lá é cobrada pela loja.",
+          "Cada mês pago começa no fim do mês anterior já pago, ou no fim do período grátis se ele ainda estiver correndo. O código PIX de cada mês fica disponível 3 dias antes do vencimento, no app e no WhatsApp da conta. A troca de plano vale na hora, e o valor novo entra na próxima cobrança.",
           "Os primeiros 30 dias são grátis, uma vez por número de celular e por CPF ou CNPJ, contados a partir da primeira publicação de um anúncio. Excluir a conta e criar outra, com o mesmo celular ou o mesmo documento, não renova o período grátis.",
-          "O anúncio fica no ar com o cadastro completo e o período grátis ou um plano ativo. Sem assinatura ativa, ou com mais anúncios publicados do que o plano cobre, o anúncio fica oculto (ficam no ar os publicados primeiro) e volta ao ar quando a assinatura for regularizada: ele não é apagado por falta de pagamento. O cancelamento é feito nos ajustes da sua conta Apple ou Google.",
+          "O anúncio fica no ar com o cadastro completo e o período grátis ou um plano ativo. Sem assinatura ativa, ou com mais anúncios publicados do que o plano cobre, o anúncio fica oculto (ficam no ar os publicados primeiro) e volta ao ar quando a assinatura for regularizada: ele não é apagado por falta de pagamento. Com o pagamento em atraso, os anúncios continuam no ar por mais 5 dias antes de ficarem ocultos.",
+          "O cancelamento é feito na tela de planos do app, a qualquer momento, e vale até o fim do mês já pago, sem nova cobrança. A assinatura feita pela loja é cancelada nos ajustes da sua conta Apple ou Google.",
           "O app não cobra comissão sobre os seus negócios."
         ]
       },
@@ -69,7 +71,7 @@
   },
   "privacy": {
     "title": "Política de privacidade",
-    "updated": "13/12/2026",
+    "updated": "15/12/2026",
     "intro": "A AMT Sistemas é a controladora dos dados tratados no Viva Rota dos Milagres. Coletamos só o necessário para o app funcionar, conforme a Lei Geral de Proteção de Dados (LGPD).",
     "sections": [
       {
@@ -94,7 +96,7 @@
         "paragraphs": [
           "Telefone confirmado por código: vira o WhatsApp público do anúncio.",
           "Dados do anúncio (nome, descrição, fotos, horário, preços, endereço e ponto no mapa): são públicos enquanto o anúncio estiver no ar.",
-          "Plano e situação da assinatura, informados pela Apple ou pelo Google. Não recebemos dados de cartão.",
+          "Plano, situação da assinatura e pagamentos (valor, forma, data e mês pago), informados pelo Mercado Pago (ou pela Apple ou pelo Google, se a assinatura for pela loja), e o e-mail que você informar para o recibo do Mercado Pago. Os dados do cartão são digitados direto no Mercado Pago: não os recebemos.",
           "CPF (prestador de serviço): conferimos se o número é válido e se já está em outra conta, sem enviá-lo a ninguém. Não guardamos o CPF por inteiro: só a versão mascarada (***.456.789-**) e um código gerado a partir do CPF com uma chave secreta, para ele ficar em uma só conta. O CPF não aparece no anúncio.",
           "CNPJ (empresa): conferido na base pública da Receita Federal (pelas consultas da BrasilAPI ou da CNPJá). Guardamos o CNPJ, a razão social, o nome fantasia e a cidade, e o anúncio mostra o selo \"Empresa com CNPJ\".",
           "Para o período grátis valer uma só vez por celular e por documento, guardamos códigos gerados a partir do número do celular e do CPF ou CNPJ (resumos criptográficos, dos quais não se recupera o número) e a data do período grátis, também depois de a conta ser excluída."
@@ -124,15 +126,17 @@
       {
         "title": "Com quem compartilhamos",
         "paragraphs": [
-          "Com os prestadores que mantêm o app funcionando (hospedagem do banco de dados e envio do código pelo WhatsApp, feito pela AMT Sistemas) e com a Apple e o Google, no caso da assinatura. Não vendemos dados.",
+          "Com os prestadores que mantêm o app funcionando (hospedagem do banco de dados e do site, e envio do código e dos lembretes pelo WhatsApp, feito pela AMT Sistemas). Não vendemos dados.",
+          "Com o Mercado Pago, que processa o pagamento da assinatura: ele recebe o e-mail informado para o recibo e o valor e, no cartão, os dados que você digitar no pagamento dele. Se a assinatura for pela loja, com a Apple ou o Google.",
           "Para conferir o CNPJ de quem anuncia: o número vai para a BrasilAPI ou a CNPJá, que consultam a base pública da Receita Federal.",
-          "Se você ligar os avisos de mensagem nova, o aviso (nome de quem escreveu e o começo da mensagem) passa pelo serviço de notificações da Expo e da Apple ou do Google para chegar ao seu celular. Você pode desligar os avisos nos ajustes do celular."
+          "Se você ligar os avisos, eles (mensagem nova, com o nome de quem escreveu e o começo da mensagem; pagamento e período grátis; situação dos seus anúncios e das avaliações) passam pelo serviço de notificações para chegar até você: no app, o da Expo e o da Apple ou do Google; na versão para navegador, o do fabricante do navegador (como Google, Apple, Mozilla ou Microsoft). Você pode desligar os avisos nos ajustes do celular ou do navegador.",
+          "Quem anuncia recebe também no WhatsApp do celular confirmado da conta os lembretes de pagamento e do fim do período grátis, com o código PIX do mês quando for o caso."
         ]
       },
       {
         "title": "Por quanto tempo",
         "paragraphs": [
-          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens, anúncios e classificados, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis descritos acima, sem nenhum outro dado seu.",
+          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens, anúncios e classificados, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis descritos acima e os registros de pagamento da assinatura (valor, forma, data e mês pago, sem o seu nome, telefone ou e-mail), pelo prazo da lei fiscal.",
           "Registros que a lei manda guardar (como os registros de acesso previstos no Marco Civil da Internet) ficam pelo prazo legal."
         ]
       },

@@ -1,8 +1,8 @@
 // Termos e política do app Viva Rota dos Milagres (desenvolvido pela AMT Sistemas), publicados no site porque o
 // Google (login) e as lojas pedem endereços públicos. O texto NÃO é editado aqui: vem de
 // src/content/viva-rota-legal.json, gerado do app (repositório viva-rota-milagres, `npm run legal:export`).
-// Até o app ir ao ar, só estas duas páginas existem e ficam fora do sitemap, do llms.txt e do menu: a página
-// de apresentação do app entra no lançamento.
+// A página de apresentação do app é /viva-rota-dos-milagres (routes/viva-rota-dos-milagres.index.tsx, no sitemap);
+// estas duas ficam fora do sitemap e do menu, com link no fim da apresentação.
 
 import legal from "@/content/viva-rota-legal.json";
 import { SiteShell } from "@/components/site/layout";
