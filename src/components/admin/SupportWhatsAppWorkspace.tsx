@@ -48,6 +48,17 @@ type Status = {
   ticketReplies: boolean;
   chats: number;
   error: string | null;
+  /** Número da prospecção do AMT Social (instância amtdojomanager). */
+  prospect?: ProspectStatus;
+};
+type ProspectStatus = {
+  instance: string;
+  state: "open" | "connecting" | "close" | null;
+  connected: boolean;
+  number: string | null;
+  webhookActive: boolean;
+  chats: number;
+  error: string | null;
 };
 type Chat = {
   id: string;
@@ -67,6 +78,9 @@ type Chat = {
   follow_up_note: string | null;
   bot_handoff_at?: string | null;
   bot_paused_until?: string | null;
+  /** Número da conversa: suporte ou prospecção (AMT Social). */
+  line?: "suporte" | "prospeccao";
+  last_inbound_at?: string | null;
   /** De onde veio o contato (support-inbox/origin.ts). */
   lead_origin?: string | null;
   lead_origin_detail?: { app?: string | null; ad_title?: string | null; source_url?: string | null; page?: string | null; manual?: boolean } | null;
@@ -99,17 +113,29 @@ type AcademySummary = {
   open_tickets: Array<{ id: string; code: string; subject: string; status: string; priority: string | null; last_message_at: string }>;
 };
 
-type Filter = "todas" | "nao_lidas" | "chamados" | "academias" | "sem_academia" | "anuncios" | "retorno" | "arquivadas";
-const FILTERS: Array<{ key: Filter; label: string }> = [
+/**
+ * Caixas (mesmas regras de inBox em support-inbox/index.ts): de onde a conversa veio e em que pé está.
+ * Chamados são os do Dojo Manager (não são conversas de WhatsApp).
+ */
+type Box = "todas" | "anuncios" | "leads" | "prospeccao" | "clientes" | "chamados" | "outros";
+const BOX_TABS: Array<{ key: Box; label: string; hint: string }> = [
+  { key: "todas", label: "Todas", hint: "Todas as conversas dos dois números e os chamados." },
+  { key: "anuncios", label: "Anúncios", hint: "Chegaram pelo botão de WhatsApp dos anúncios (número do suporte) e ainda não são academia." },
+  { key: "leads", label: "Leads", hint: "Contatos novos do número do suporte vindos do Instagram, site, Google, indicação ou direto." },
+  { key: "prospeccao", label: "Prospecção", hint: "Número da prospecção ativa do AMT Social. Quem respondeu aparece primeiro; a campanha continua saindo pelo AMT Social." },
+  { key: "clientes", label: "Clientes", hint: "Conversas ligadas a uma academia do Dojo Manager." },
+  { key: "chamados", label: "Chamados", hint: "Chamados abertos pelas academias no Dojo Manager." },
+  { key: "outros", label: "Outros", hint: "Contatos antigos do número do suporte, sem origem e sem academia (OptiOne, Viva Rota, fornecedores…)." },
+];
+type Filter = "todas" | "nao_lidas" | "respondeu" | "retorno" | "arquivadas";
+const FILTERS: Array<{ key: Filter; label: string; only?: Box }> = [
+  { key: "respondeu", label: "Responderam", only: "prospeccao" },
   { key: "todas", label: "Todas" },
   { key: "nao_lidas", label: "Não lidas" },
-  { key: "chamados", label: "Chamados" },
-  { key: "academias", label: "Academias" },
-  { key: "sem_academia", label: "Sem academia" },
-  { key: "anuncios", label: "Vieram de anúncio" },
-  { key: "retorno", label: "Retorno agendado" },
+  { key: "retorno", label: "Retorno" },
   { key: "arquivadas", label: "Arquivadas" },
 ];
+type BoxCounts = { boxes: Record<string, { total: number; unread: number; replied?: number }>; tickets_unread: number };
 /** Origem do contato: etiqueta na lista e no topo da conversa. Mesmas chaves de support-inbox/origin.ts. */
 const ORIGINS: Array<{ key: string; label: string; className: string }> = [
   { key: "meta_ad", label: "Anúncio", className: "bg-fuchsia-100 text-fuchsia-800" },
@@ -168,7 +194,9 @@ type ListItem = { kind: "chat"; key: string; at: string; chat: Chat } | { kind: 
 export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: string | null; onSelect: (id: string | null) => void }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [statusError, setStatusError] = useState("");
+  const [box, setBox] = useState<Box>("todas");
   const [filter, setFilter] = useState<Filter>("todas");
+  const [counts, setCounts] = useState<BoxCounts | null>(null);
   const [chats, setChats] = useState<Chat[] | null>(null);
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [listError, setListError] = useState("");
@@ -184,14 +212,16 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
       setStatusError(errorText(e, "Não foi possível consultar o WhatsApp do suporte."));
     }
   }
-  async function loadChats(current: Filter = filter) {
+  async function loadChats(currentBox: Box = box, current: Filter = filter) {
     try {
-      // Filtro "Chamados" mostra só os chamados; as conversas usam o filtro equivalente do WhatsApp.
-      const [chatRows, ticketRows] = await Promise.all([
-        current === "chamados" ? Promise.resolve([] as Chat[]) : inbox<Chat[]>("list", { filter: current }),
-        ["todas", "nao_lidas", "chamados", "academias", "arquivadas"].includes(current)
+      // Caixa "Chamados" mostra só os chamados; "Todas" e "Clientes" mostram as conversas e os chamados juntos.
+      const withTickets = ["todas", "clientes", "chamados"].includes(currentBox) && ["todas", "nao_lidas", "arquivadas"].includes(current);
+      const [chatRows, ticketRows, boxCounts] = await Promise.all([
+        currentBox === "chamados" ? Promise.resolve([] as Chat[]) : inbox<Chat[]>("list", { box: currentBox, filter: current }),
+        withTickets
           ? inbox<Ticket[]>("tickets_list", { filter: current === "arquivadas" ? "todos" : "abertos" })
           : Promise.resolve([] as Ticket[]),
+        inbox<BoxCounts>("boxes").catch(() => null),
       ]);
       setChats(chatRows);
       setTickets(
@@ -199,6 +229,7 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
           current === "arquivadas" ? CLOSED_TICKET.includes(t.status) : current === "nao_lidas" ? t.unread_by_admin > 0 : true,
         ),
       );
+      if (boxCounts) setCounts(boxCounts);
       setListError("");
     } catch (e) {
       setListError(errorText(e, "Não foi possível carregar as conversas."));
@@ -213,11 +244,19 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
   useEffect(() => {
     setChats(null);
     setTickets(null);
-    void loadChats(filter);
-    const timer = window.setInterval(() => void loadChats(filter), 8000);
+    void loadChats(box, filter);
+    const timer = window.setInterval(() => void loadChats(box, filter), 8000);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]);
+  }, [box, filter]);
+  const chooseBox = (next: Box) => {
+    setBox(next);
+    // Na prospecção, o que importa é quem respondeu.
+    setFilter(next === "prospeccao" ? "respondeu" : "todas");
+  };
+  const boxBadge = (key: Box) =>
+    key === "chamados" ? counts?.tickets_unread ?? 0 : counts?.boxes[key]?.unread ?? 0;
+  const boxHint = BOX_TABS.find((b) => b.key === box)?.hint ?? "";
 
   const visible = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -245,10 +284,10 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
     <section className="space-y-4">
       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-slate-950">WhatsApp do suporte</h2>
+          <h2 className="text-lg font-semibold text-slate-950">WhatsApp AMT Sistemas</h2>
           <p className="mt-1 text-sm text-slate-500">
             {status?.connected
-              ? `Número do suporte${status.number ? ` (+${status.number})` : ""} e chamados do Dojo Manager · ${unread} não lida(s)`
+              ? `Número do suporte${status.number ? ` (+${status.number})` : ""}${status.prospect?.webhookActive ? `, número da prospecção${status.prospect.number ? ` (+${status.prospect.number})` : ""}` : ""} e chamados do Dojo Manager · ${unread} não lida(s) nesta caixa`
               : "Conversas do número do suporte e chamados abertos pelas academias no Dojo Manager."}
           </p>
         </div>
@@ -262,6 +301,40 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
       {statusError ? <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{statusError}</p> : null}
       {notice ? <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">{notice}</p> : null}
       {status ? <InboxSetup status={status} onChanged={() => { void loadStatus(); void loadChats(); }} onNotice={setNotice} /> : null}
+      {status?.prospect && box === "prospeccao" ? (
+        <ProspectSetup prospect={status.prospect} onChanged={() => { void loadStatus(); void loadChats(); }} onNotice={setNotice} />
+      ) : null}
+
+      <nav className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Caixas do WhatsApp">
+        {BOX_TABS.map((b) => {
+          const total = b.key === "chamados" ? null : counts?.boxes[b.key]?.total ?? null;
+          const badge = boxBadge(b.key);
+          const active = box === b.key;
+          return (
+            <button
+              key={b.key}
+              type="button"
+              onClick={() => chooseBox(b.key)}
+              title={b.hint}
+              className={`relative rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-blue-600 bg-blue-600 text-white shadow-sm" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+            >
+              <span className="block text-sm font-semibold">{b.label}</span>
+              <span className={`block text-[11px] ${active ? "text-blue-100" : "text-slate-500"}`}>
+                {b.key === "prospeccao" && counts?.boxes.prospeccao
+                  ? `${counts.boxes.prospeccao.replied ?? 0} responderam`
+                  : total !== null
+                    ? `${total} conversa(s)`
+                    : "Dojo Manager"}
+              </span>
+              {badge > 0 ? (
+                <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white">
+                  {badge}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </nav>
 
       <div className="grid h-[calc(100dvh-15rem)] min-h-[520px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_300px]">
         <aside className={`flex min-h-0 flex-col border-r border-slate-200 ${selected ? "hidden lg:flex" : "flex"}`}>
@@ -270,8 +343,9 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar conversa" className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-950 outline-none focus:border-blue-500" />
             </label>
+            <p className="text-[11px] leading-snug text-slate-500">{boxHint}</p>
             <div className="-mx-1 flex gap-1 overflow-x-auto px-1">
-              {FILTERS.map((f) => (
+              {FILTERS.filter((f) => !f.only || f.only === box).map((f) => (
                 <button
                   key={f.key}
                   type="button"
@@ -317,8 +391,13 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
                         <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white">{c.unread_count}</span>
                       ) : null}
                     </span>
-                    {c.academy || c.tags.length || c.follow_up_at || originBadge(c) ? (
+                    {c.academy || c.tags.length || c.follow_up_at || originBadge(c) || c.line === "prospeccao" ? (
                       <span className="mt-0.5 flex flex-wrap gap-1">
+                        {c.line === "prospeccao" ? (
+                          <span className="rounded bg-violet-100 px-1.5 text-[10px] font-medium text-violet-800">
+                            {c.last_inbound_at ? "Prospecção · respondeu" : "Prospecção"}
+                          </span>
+                        ) : null}
                         {c.academy ? <span className="rounded bg-blue-50 px-1.5 text-[10px] font-medium text-blue-700">Academia</span> : null}
                         {(() => {
                           const b = originBadge(c);
@@ -720,10 +799,11 @@ function Conversation({ chatId, onBack, onChanged }: { chatId: string; onBack: (
             <div className="truncate text-xs text-slate-500">
               {chat.phone_normalized ? `+${chat.phone_normalized}` : "Telefone oculto pelo WhatsApp"}
               {chat.academy && chat.name ? ` · ${chat.name}` : ""}
+              {chat.line === "prospeccao" ? " · número da prospecção (AMT Social)" : ""}
             </div>
-            <OriginLine chat={chat} onChange={(lead_origin) => void update({ lead_origin })} />
+            {chat.line === "prospeccao" ? null : <OriginLine chat={chat} onChange={(lead_origin) => void update({ lead_origin })} />}
           </div>
-          <ChatBotToggle chat={chat} onUpdate={update} />
+          {chat.line === "prospeccao" ? null : <ChatBotToggle chat={chat} onUpdate={update} />}
           <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setFollowOpen((v) => !v)}>
             <CalendarClock className="h-3.5 w-3.5" />
             {chat.follow_up_at ? `Retorno ${formatBR(chat.follow_up_at)}` : "Agendar retorno"}
@@ -1193,6 +1273,89 @@ function OriginLine({ chat, onChange }: { chat: Chat; onChange: (origin: string 
       </select>
       {detail ? <span className="truncate" title={detail}>{detail}</span> : null}
       {d?.manual ? <span className="shrink-0 italic">(marcada à mão)</span> : null}
+    </div>
+  );
+}
+
+/**
+ * Número da prospecção do AMT Social (instância amtdojomanager): a conexão é feita no AMT Social; aqui só se liga o
+ * recebimento das conversas (webhook) e se importa o histórico. A campanha continua saindo pelo AMT Social.
+ */
+function ProspectSetup({ prospect, onChanged, onNotice }: { prospect: ProspectStatus; onChanged: () => void; onNotice: (text: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const activate = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await inbox("activate", { line: "prospeccao" });
+      onNotice("Pronto: as conversas do número da prospecção passam a chegar aqui. A campanha e a automação continuam no AMT Social.");
+      onChanged();
+    } catch (e) {
+      setError(errorText(e, "Não foi possível ligar o recebimento."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const runImport = async () => {
+    let cursor = 0;
+    let messages = 0;
+    setProgress({ done: 0, total: 0 });
+    setError("");
+    try {
+      for (;;) {
+        const r = await inbox<{ total: number; next: number; done: boolean; messages: number }>("import", { cursor, line: "prospeccao" });
+        messages += r.messages;
+        setProgress({ done: r.next, total: r.total });
+        if (r.done) break;
+        cursor = r.next;
+      }
+      onNotice(`Conversas da prospecção importadas: ${messages} mensagem(ns).`);
+    } catch (e) {
+      setError(errorText(e, "Erro ao importar."));
+    } finally {
+      setProgress(null);
+      onChanged();
+    }
+  };
+  return (
+    <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950">
+      <div className="flex flex-wrap items-center gap-3">
+        <MessageCircle className="h-5 w-5 shrink-0 text-violet-700" />
+        <div className="min-w-0 flex-1">
+          <b>Número da prospecção (AMT Social)</b> · instância {prospect.instance}
+          {prospect.number ? ` · +${prospect.number}` : ""} ·{" "}
+          {prospect.connected ? "conectado" : "desconectado (conecte pelo app AMT Social)"}
+          {prospect.connected ? (
+            <div className="mt-0.5 text-xs text-violet-800">
+              {!prospect.webhookActive
+                ? "Ligue o recebimento para as conversas desse número aparecerem aqui. Nada muda no AMT Social: a campanha e a automação continuam lá."
+                : prospect.chats === 0
+                  ? "Recebimento ligado. Importe as conversas dos últimos 90 dias para ver quem já respondeu."
+                  : `Recebimento ligado · ${prospect.chats} conversa(s) guardada(s).`}
+            </div>
+          ) : null}
+          {prospect.error ? <div className="mt-1 text-xs text-red-700">{prospect.error}</div> : null}
+          {error ? <div className="mt-1 text-xs text-red-700">{error}</div> : null}
+        </div>
+        {prospect.connected && !prospect.webhookActive ? (
+          <Button size="sm" disabled={busy} onClick={() => void activate()} className="bg-violet-700 text-white hover:bg-violet-800">
+            {busy ? "Ligando…" : "Receber conversas aqui"}
+          </Button>
+        ) : null}
+        {prospect.connected && prospect.webhookActive ? (
+          <Button size="sm" variant="outline" disabled={!!progress} onClick={() => void runImport()} className="gap-1.5">
+            {progress ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> {progress.total ? `${progress.done}/${progress.total} conversas` : "Importando…"}
+              </>
+            ) : (
+              "Importar conversas"
+            )}
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
