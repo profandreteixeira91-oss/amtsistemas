@@ -117,7 +117,7 @@ type AcademySummary = {
  * Caixas (mesmas regras de inBox em support-inbox/index.ts): de onde a conversa veio e em que pé está.
  * Chamados são os do Dojo Manager (não são conversas de WhatsApp).
  */
-type Box = "todas" | "anuncios" | "leads" | "prospeccao" | "clientes" | "chamados" | "outros";
+type Box = "todas" | "anuncios" | "leads" | "prospeccao" | "clientes" | "chamados" | "viva_rota" | "outros";
 const BOX_TABS: Array<{ key: Box; label: string; hint: string }> = [
   { key: "todas", label: "Todas", hint: "Todas as conversas dos dois números e os chamados." },
   { key: "anuncios", label: "Anúncios", hint: "Chegaram pelo botão de WhatsApp dos anúncios (número do suporte) e ainda não são academia." },
@@ -125,7 +125,8 @@ const BOX_TABS: Array<{ key: Box; label: string; hint: string }> = [
   { key: "prospeccao", label: "Prospecção", hint: "Número da prospecção ativa do AMT Social. Quem respondeu aparece primeiro; a campanha continua saindo pelo AMT Social." },
   { key: "clientes", label: "Clientes", hint: "Conversas ligadas a uma academia do Dojo Manager." },
   { key: "chamados", label: "Chamados", hint: "Chamados abertos pelas academias no Dojo Manager." },
-  { key: "outros", label: "Outros", hint: "Contatos antigos do número do suporte, sem origem e sem academia (OptiOne, Viva Rota, fornecedores…)." },
+  { key: "viva_rota", label: "Viva Rota", hint: "App Viva Rota dos Milagres: comerciantes, código de login e avisos do app. Entra sozinha quando a conversa cita o Viva Rota; marque ou desmarque pela etiqueta “Viva Rota”." },
+  { key: "outros", label: "Outros", hint: "Contatos antigos do número do suporte, sem origem e sem academia (OptiOne, fornecedores…)." },
 ];
 type Filter = "todas" | "nao_lidas" | "respondeu" | "retorno" | "arquivadas";
 const FILTERS: Array<{ key: Filter; label: string; only?: Box }> = [
@@ -154,7 +155,9 @@ function originBadge(c: Pick<Chat, "lead_origin" | "lead_origin_detail">) {
   const label = o.key === "meta_ad" && app ? `Anúncio ${app === "instagram" ? "Instagram" : "Facebook"}` : o.label;
   return { label, className: o.className };
 }
-const CHAT_TAGS = ["Site", "Dúvida", "Erro", "Financeiro", "Implantação", "Comercial", "Urgente"];
+/** "Viva Rota" põe a conversa na caixa Viva Rota (VIVA_ROTA_TAG em support-inbox/viva-rota.ts). */
+const VIVA_ROTA_TAG = "Viva Rota";
+const CHAT_TAGS = ["Site", "Dúvida", "Erro", "Financeiro", "Implantação", "Comercial", "Urgente", VIVA_ROTA_TAG];
 const GROUP_LABEL: Record<string, { label: string; className: string }> = {
   pagante: { label: "Pagante", className: "bg-emerald-50 text-emerald-700" },
   liberado: { label: "Liberado", className: "bg-sky-50 text-sky-700" },
@@ -305,7 +308,7 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
         <ProspectSetup prospect={status.prospect} onChanged={() => { void loadStatus(); void loadChats(); }} onNotice={setNotice} />
       ) : null}
 
-      <nav className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Caixas do WhatsApp">
+      <nav className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-8" aria-label="Caixas do WhatsApp">
         {BOX_TABS.map((b) => {
           const total = b.key === "chamados" ? null : counts?.boxes[b.key]?.total ?? null;
           const badge = boxBadge(b.key);
@@ -404,7 +407,7 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
                           return b ? <span className={`rounded px-1.5 text-[10px] font-medium ${b.className}`}>{b.label}</span> : null;
                         })()}
                         {c.tags.map((t) => (
-                          <span key={t} className="rounded bg-slate-100 px-1.5 text-[10px] text-slate-600">{t}</span>
+                          <span key={t} className={`rounded px-1.5 text-[10px] ${t === VIVA_ROTA_TAG ? "bg-orange-100 font-medium text-orange-800" : "bg-slate-100 text-slate-600"}`}>{t}</span>
                         ))}
                         {c.follow_up_at ? (
                           <span className={`rounded px-1.5 text-[10px] ${c.follow_up_at <= todayISO() ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>Retorno {formatBR(c.follow_up_at)}</span>
