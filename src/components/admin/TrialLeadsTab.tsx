@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { inbox } from "@/lib/support-inbox";
 
 // Leads do Dojo Manager (função support-inbox, leads.ts no repositório amtdojomanager): quem recebeu o link do teste
-// grátis no WhatsApp do suporte e ainda não criou a conta. Mensagens a cada 30 min (depois no dia seguinte e 2 dias
-// depois), assinadas pelo Sensei André; a cada passada o telefone é cruzado com o cadastro do Dojo Manager. Aqui o
+// grátis no WhatsApp do suporte e ainda não criou a conta. A 1ª mensagem 30 min depois do link e as outras a cada
+// 2 dias (no máximo uma mensagem automática a cada 2 dias por celular, somando as sequências), assinadas pelo Sensei André; a cada passada o telefone é cruzado com o cadastro do Dojo Manager. Aqui o
 // dono liga/desliga, vê quem está na sequência, quem criou a conta e quem escreveu e espera resposta.
 
 type Step = { step: number; status: string; sent_at: string };
@@ -110,8 +110,9 @@ export function TrialLeadsTab({
       <p className="text-sm text-slate-600">
         Para quem recebeu o link do teste grátis do Dojo Manager aqui no WhatsApp (pelo Assistente
         Virtual ou pela equipe) e ainda não criou a conta: {steps.length || 6} mensagens assinadas por{" "}
-        {data?.signature ?? "Sensei André, equipe AMT"}, a cada 30 min e depois no dia seguinte e 2
-        dias depois, das 8h às 21h. A cada 10 min o telefone é cruzado com o cadastro do Dojo
+        {data?.signature ?? "Sensei André, equipe AMT"}: a primeira 30 min depois do link e as outras a cada 2
+        dias, das 8h às 21h. Somando todas as sequências, cada celular recebe no máximo uma mensagem
+        automática a cada 2 dias. A cada 10 min o telefone é cruzado com o cadastro do Dojo
         Manager: criou a conta, a sequência para e você recebe um alerta. Se o cliente escrever, a
         sequência espera a equipe responder.
       </p>
@@ -127,7 +128,7 @@ export function TrialLeadsTab({
               { enabled: !enabled },
               enabled
                 ? undefined
-                : "Ligar o follow-up dos leads do Dojo Manager?\n\nAs mensagens passam a sair sozinhas pelo número do suporte, a cada 30 minutos, para quem recebeu o link do teste nos últimos 2 dias e ainda não criou a conta.",
+                : "Ligar o follow-up dos leads do Dojo Manager?\n\nAs mensagens passam a sair sozinhas pelo número do suporte (a primeira 30 min depois do link e as outras a cada 2 dias), para quem recebeu o link do teste nos últimos 2 dias e ainda não criou a conta.",
             )
           }
           className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm font-medium disabled:opacity-60 ${enabled ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-700"}`}
@@ -284,7 +285,7 @@ export function TrialLeadsTab({
             ))}
             <p className="text-xs text-slate-500">
               O intervalo conta da última mensagem da conversa: se o cliente ou a equipe escreveu, a
-              próxima mensagem espera mais 30 minutos. A mensagem 1 muda quando o cliente pediu o
+              próxima mensagem espera mais 2 dias. A mensagem 1 muda quando o cliente pediu o
               código do cadastro e não confirmou.
             </p>
           </div>
