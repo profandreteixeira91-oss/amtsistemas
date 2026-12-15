@@ -65,6 +65,7 @@ const PAGE_LABEL: Record<string, string> = {
   "/dojo": "Página inicial",
   "/dojo/planos": "Planos e preços",
   "/dojo/auth": "Cadastro / entrar",
+  "/dojo/demonstracao": "Demonstração aberta",
   "/dojo/termos": "Termos de uso",
   "/dojo/privacidade": "Política de privacidade",
   "/ferramentas/calculadora-ticket-medio": "Calculadora de ticket médio",
