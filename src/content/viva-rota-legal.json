@@ -2,7 +2,7 @@
   "contactEmail": "contato@amtsistemas.com.br",
   "terms": {
     "title": "Termos de uso",
-    "updated": "15/12/2026",
+    "updated": "16/12/2026",
     "intro": "O Viva Rota dos Milagres é um aplicativo da AMT Sistemas que ajuda turistas e moradores a encontrar lugares, empresas e prestadores de serviço da região da Rota dos Milagres, em Alagoas.",
     "sections": [
       {
@@ -61,6 +61,15 @@
         ]
       },
       {
+        "title": "Indique e ganhe",
+        "paragraphs": [
+          "Cada conta com anúncio tem um código de indicação. Quem ainda não pagou nenhuma mensalidade pode usar o código de outra pessoa no cadastro do anúncio ou na tela Indique e ganhe, até a primeira mensalidade.",
+          "Quando a pessoa indicada paga a primeira mensalidade (o período grátis e um mês grátis de indicação não contam), quem indicou ganha 1 mês grátis do próprio plano, sem limite de indicações. A pessoa indicada não ganha nada além do período grátis de todo anunciante.",
+          "O mês grátis vale na próxima cobrança da assinatura pelo Mercado Pago: no PIX, o mês sai sem cobrança; no cartão, a cobrança do mês é devolvida automaticamente no cartão. Os meses se acumulam, não viram dinheiro, não passam para outra conta e deixam de existir se a conta for excluída. Na assinatura pela App Store ou pelo Google Play, o mês grátis não se aplica.",
+          "A indicação vale para outra pessoa ou empresa, com celular e CPF ou CNPJ diferentes dos seus, uma vez por número de celular. Indicar a si mesmo com outra conta, ou burlar estas regras, anula a indicação e o mês ganho. Se o pagamento que valeu a indicação for estornado, o mês grátis ainda não usado é cancelado."
+        ]
+      },
+      {
         "title": "Mudanças nestes termos",
         "paragraphs": [
           "Quando estes termos mudarem, o app avisa e pede que você aceite a nova versão.",
@@ -71,7 +80,7 @@
   },
   "privacy": {
     "title": "Política de privacidade",
-    "updated": "15/12/2026",
+    "updated": "16/12/2026",
     "intro": "A AMT Sistemas é a controladora dos dados tratados no Viva Rota dos Milagres. Coletamos só o necessário para o app funcionar, conforme a Lei Geral de Proteção de Dados (LGPD).",
     "sections": [
       {
@@ -99,7 +108,8 @@
           "Plano, situação da assinatura e pagamentos (valor, forma, data e mês pago), informados pelo Mercado Pago (ou pela Apple ou pelo Google, se a assinatura for pela loja), e o e-mail que você informar para o recibo do Mercado Pago. Os dados do cartão são digitados direto no Mercado Pago: não os recebemos.",
           "CPF (prestador de serviço): conferimos se o número é válido e se já está em outra conta, sem enviá-lo a ninguém. Não guardamos o CPF por inteiro: só a versão mascarada (***.456.789-**) e um código gerado a partir do CPF com uma chave secreta, para ele ficar em uma só conta. O CPF não aparece no anúncio.",
           "CNPJ (empresa): conferido na base pública da Receita Federal (pelas consultas da BrasilAPI ou da CNPJá). Guardamos o CNPJ, a razão social, o nome fantasia e a cidade, e o anúncio mostra o selo \"Empresa com CNPJ\".",
-          "Para o período grátis valer uma só vez por celular e por documento, guardamos códigos gerados a partir do número do celular e do CPF ou CNPJ (resumos criptográficos, dos quais não se recupera o número) e a data do período grátis, também depois de a conta ser excluída."
+          "Para o período grátis valer uma só vez por celular e por documento, guardamos códigos gerados a partir do número do celular e do CPF ou CNPJ (resumos criptográficos, dos quais não se recupera o número) e a data do período grátis, também depois de a conta ser excluída.",
+          "Indique e ganhe: guardamos o seu código de indicação, quem indicou quem, a situação de cada indicação e os meses grátis. Para a indicação valer uma vez por celular, guardamos também o código gerado a partir do celular de quem foi indicado (o mesmo resumo do período grátis), também depois de a conta ser excluída. Quem indicou vê o nome do anúncio da pessoa indicada só quando ele está no ar (já é público)."
         ]
       },
       {
@@ -136,7 +146,7 @@
       {
         "title": "Por quanto tempo",
         "paragraphs": [
-          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens, anúncios e classificados, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis descritos acima e os registros de pagamento da assinatura (valor, forma, data e mês pago, sem o seu nome, telefone ou e-mail), pelo prazo da lei fiscal.",
+          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens, anúncios e classificados, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis e da indicação descritos acima e os registros de pagamento da assinatura (valor, forma, data e mês pago, sem o seu nome, telefone ou e-mail), pelo prazo da lei fiscal.",
           "Registros que a lei manda guardar (como os registros de acesso previstos no Marco Civil da Internet) ficam pelo prazo legal."
         ]
       },
