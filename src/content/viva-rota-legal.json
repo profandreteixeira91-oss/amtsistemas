@@ -2,7 +2,7 @@
   "contactEmail": "contato@amtsistemas.com.br",
   "terms": {
     "title": "Termos de uso",
-    "updated": "16/12/2026",
+    "updated": "17/12/2026",
     "intro": "O Viva Rota dos Milagres é um aplicativo da AMT Sistemas que ajuda turistas e moradores a encontrar lugares, empresas e prestadores de serviço da região da Rota dos Milagres, em Alagoas.",
     "sections": [
       {
@@ -52,7 +52,7 @@
           "As informações, fotos e preços do anúncio devem ser verdadeiros, atuais e seus. Fotos de outro negócio e anúncios repetidos não são permitidos: o app recusa publicar um anúncio com o mesmo nome de outro na mesma localidade ou com o CNPJ de outro anúncio.",
           "O WhatsApp do anúncio é o telefone confirmado da sua conta.",
           "Para publicar, quem presta serviço informa o próprio CPF e a empresa informa o CNPJ, que precisa estar ativo na Receita Federal, onde o conferimos. É preciso ter 18 anos ou mais, e informar o CPF ou o CNPJ de outra pessoa ou empresa é proibido. Cada CPF ou CNPJ fica em uma só conta.",
-          "A assinatura é da conta, mensal, paga à AMT Sistemas pelo Mercado Pago, por PIX a cada mês ou no cartão de crédito com cobrança automática, em três planos: R$ 29,90 (1 anúncio no ar), R$ 49,90 (2 anúncios) e R$ 89,90 (anúncios ilimitados). Na versão do app baixada da App Store ou do Google Play, a assinatura feita por lá é cobrada pela loja.",
+          "A assinatura é da conta, mensal, paga à AMT Sistemas pelo Mercado Pago, por PIX a cada mês ou no cartão de crédito com cobrança automática, em três planos: R$ 29,90 (1 anúncio no ar), R$ 49,90 (2 anúncios) e R$ 89,90 (5 anúncios). Na versão do app baixada da App Store ou do Google Play, a assinatura feita por lá é cobrada pela loja.",
           "Cada mês pago começa no fim do mês anterior já pago, ou no fim do período grátis se ele ainda estiver correndo. O código PIX de cada mês fica disponível 3 dias antes do vencimento, no app e no WhatsApp da conta. A troca de plano vale na hora, e o valor novo entra na próxima cobrança.",
           "Os primeiros 30 dias são grátis, uma vez por número de celular e por CPF ou CNPJ, contados a partir da primeira publicação de um anúncio. Excluir a conta e criar outra, com o mesmo celular ou o mesmo documento, não renova o período grátis.",
           "O anúncio fica no ar com o cadastro completo e o período grátis ou um plano ativo. Sem assinatura ativa, ou com mais anúncios publicados do que o plano cobre, o anúncio fica oculto (ficam no ar os publicados primeiro) e volta ao ar quando a assinatura for regularizada: ele não é apagado por falta de pagamento. Com o pagamento em atraso, os anúncios continuam no ar por mais 5 dias antes de ficarem ocultos.",
@@ -80,7 +80,7 @@
   },
   "privacy": {
     "title": "Política de privacidade",
-    "updated": "16/12/2026",
+    "updated": "17/12/2026",
     "intro": "A AMT Sistemas é a controladora dos dados tratados no Viva Rota dos Milagres. Coletamos só o necessário para o app funcionar, conforme a Lei Geral de Proteção de Dados (LGPD).",
     "sections": [
       {
