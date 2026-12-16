@@ -151,6 +151,8 @@ type Sistema = {
   /** O que o sistema faz, mostrado nos detalhes do card (passar o mouse ou tocar). */
   destaques: string[];
   logo: string;
+  /** Logomarca horizontal (nome escrito): o selo do card fica largo em vez de quadrado. */
+  logoLargo?: boolean;
   screenshot: string;
   screenshotSrcSet: string;
   /** Sem url: projeto de cliente sem página pública (os detalhes não têm link). */
@@ -197,7 +199,8 @@ const sistemas: Sistema[] = [
       "Financeiro, contratos e equipe",
       "Aplicativo do aluno com a marca da academia",
     ],
-    logo: "/brand/logo-dojo-manager.png",
+    logo: "/brand/logo-amt-dojo-manager-96.webp",
+    logoLargo: true,
     screenshot: "/assets/screenshot-dojo-manager-painel.webp",
     screenshotSrcSet:
       "/assets/screenshot-dojo-manager-painel-640.webp 640w, /assets/screenshot-dojo-manager-painel.webp 1284w",
@@ -594,8 +597,15 @@ function SistemaCard({
         </span>
       </div>
       <div className="flex items-center gap-4 p-5 sm:p-6">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border)] bg-white">
-          <img src={s.logo} alt="" className="h-8 w-8 object-contain" loading="lazy" />
+        <span
+          className={`flex h-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border)] bg-white ${s.logoLargo ? "px-2 sm:px-2.5" : "w-11"}`}
+        >
+          <img
+            src={s.logo}
+            alt=""
+            className={s.logoLargo ? "h-6 w-auto object-contain sm:h-7" : "h-8 w-8 object-contain"}
+            loading="lazy"
+          />
         </span>
         <div className="min-w-0">
           <h3 className="text-lg font-semibold text-[var(--brand-navy)]">{s.nome}</h3>
