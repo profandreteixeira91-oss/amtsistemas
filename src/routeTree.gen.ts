@@ -14,6 +14,7 @@ import { Route as SuporteRouteImport } from './routes/suporte'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
+import { Route as LeitorCodigoBarrasRouteImport } from './routes/leitor-codigo-barras'
 import { Route as DescadastroRouteImport } from './routes/descadastro'
 import { Route as CrmRouteImport } from './routes/crm'
 import { Route as AmtAdminRouteImport } from './routes/amt-admin'
@@ -123,6 +124,11 @@ const PrivacidadeRoute = PrivacidadeRouteImport.update({
 const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
   id: '/llms.txt',
   path: '/llms.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LeitorCodigoBarrasRoute = LeitorCodigoBarrasRouteImport.update({
+  id: '/leitor-codigo-barras',
+  path: '/leitor-codigo-barras',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DescadastroRoute = DescadastroRouteImport.update({
@@ -567,6 +573,7 @@ export interface FileRoutesByFullPath {
   '/amt-admin': typeof AmtAdminRouteWithChildren
   '/crm': typeof CrmRouteWithChildren
   '/descadastro': typeof DescadastroRoute
+  '/leitor-codigo-barras': typeof LeitorCodigoBarrasRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -657,6 +664,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/descadastro': typeof DescadastroRoute
+  '/leitor-codigo-barras': typeof LeitorCodigoBarrasRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -749,6 +757,7 @@ export interface FileRoutesById {
   '/amt-admin': typeof AmtAdminRouteWithChildren
   '/crm': typeof CrmRouteWithChildren
   '/descadastro': typeof DescadastroRoute
+  '/leitor-codigo-barras': typeof LeitorCodigoBarrasRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -843,6 +852,7 @@ export interface FileRouteTypes {
     | '/amt-admin'
     | '/crm'
     | '/descadastro'
+    | '/leitor-codigo-barras'
     | '/llms.txt'
     | '/privacidade'
     | '/sitemap.xml'
@@ -933,6 +943,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/descadastro'
+    | '/leitor-codigo-barras'
     | '/llms.txt'
     | '/privacidade'
     | '/sitemap.xml'
@@ -1024,6 +1035,7 @@ export interface FileRouteTypes {
     | '/amt-admin'
     | '/crm'
     | '/descadastro'
+    | '/leitor-codigo-barras'
     | '/llms.txt'
     | '/privacidade'
     | '/sitemap.xml'
@@ -1117,6 +1129,7 @@ export interface RootRouteChildren {
   AmtAdminRoute: typeof AmtAdminRouteWithChildren
   CrmRoute: typeof CrmRouteWithChildren
   DescadastroRoute: typeof DescadastroRoute
+  LeitorCodigoBarrasRoute: typeof LeitorCodigoBarrasRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -1186,6 +1199,13 @@ declare module '@tanstack/react-router' {
       path: '/llms.txt'
       fullPath: '/llms.txt'
       preLoaderRoute: typeof LlmsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/leitor-codigo-barras': {
+      id: '/leitor-codigo-barras'
+      path: '/leitor-codigo-barras'
+      fullPath: '/leitor-codigo-barras'
+      preLoaderRoute: typeof LeitorCodigoBarrasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/descadastro': {
@@ -1937,6 +1957,7 @@ const rootRouteChildren: RootRouteChildren = {
   AmtAdminRoute: AmtAdminRouteWithChildren,
   CrmRoute: CrmRouteWithChildren,
   DescadastroRoute: DescadastroRoute,
+  LeitorCodigoBarrasRoute: LeitorCodigoBarrasRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
