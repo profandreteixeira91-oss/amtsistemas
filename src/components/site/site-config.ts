@@ -1,6 +1,6 @@
 // Configuração do site público: contatos, menus e classes de chamada.
 
-export const WHATSAPP_NUMBER = "5511999738440";
+export const WHATSAPP_NUMBER = "551151040791";
 export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
   "Olá! Gostaria de falar com a AMT Sistemas sobre um projeto.",
 )}`;

@@ -22,7 +22,7 @@ import { CTA_MD } from "@/components/site/site-config";
 // mesma casca, tema e rodapé do site, com o cabeçalho e a marca do produto.
 
 export const OPTIONE_NAME = "AMT OptiOne";
-export const OPTIONE_WHATSAPP_URL = `https://wa.me/5511999738440?text=${encodeURIComponent(
+export const OPTIONE_WHATSAPP_URL = `https://wa.me/551151040791?text=${encodeURIComponent(
   "Olá! Quero saber mais sobre o AMT OptiOne, o sistema de gestão para óticas.",
 )}`;
 

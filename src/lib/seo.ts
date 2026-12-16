@@ -22,7 +22,7 @@ export function absoluteUrl(path: string): string {
   return path.startsWith("http") ? path : `${SITE_URL}${path}`;
 }
 
-/** "5511999738440" -> "+55 11 99973-8440" */
+/** "551151040791" -> "+55 11 5104-0791" */
 function phoneBR(digits: string): string {
   const m = digits.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
   return m ? `+55 ${m[1]} ${m[2]}-${m[3]}` : `+${digits}`;
