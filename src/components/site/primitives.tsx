@@ -198,7 +198,7 @@ export function IconBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-11 w-11 items-center justify-center rounded-xl",
+        "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
         dark
           ? "bg-white/10 text-[oklch(0.82_0.09_195)] ring-1 ring-white/15"
           : "bg-[var(--brand-teal-soft)] text-[var(--brand-navy)]",
