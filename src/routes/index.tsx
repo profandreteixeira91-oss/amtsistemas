@@ -215,7 +215,7 @@ const sistemas: Sistema[] = [
     destaques: [
       "Busca, mapa e contato direto pelo WhatsApp",
       "Tempo, marés e piscinas naturais da região",
-      "Classificados e telefones úteis de cada cidade",
+      "Classificados, vagas de emprego e telefones úteis",
       "Em português, inglês e espanhol, instalável no celular",
     ],
     logo: "/viva-rota/icone-viva-rota-96.webp",

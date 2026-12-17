@@ -3,14 +3,17 @@ import {
   ArrowRight,
   BarChart3,
   BadgeCheck,
+  Briefcase,
   CloudSun,
   Compass,
   Download,
+  Gift,
   Languages,
   Map as MapIcon,
   MessageCircle,
   Phone,
   Search,
+  ShieldCheck,
   Smartphone,
   Star,
   Store,
@@ -39,14 +42,14 @@ const APP_URL = "https://vivarota.amtsistemas.com.br";
 const TITLE =
   "Viva Rota dos Milagres | Guia de São Miguel dos Milagres, Porto de Pedras e Passo de Camaragibe";
 const DESCRIPTION =
-  "Onde comer, onde ficar, passeios e quem presta serviço na Rota dos Milagres, com mapa, tempo, marés e contato direto pelo WhatsApp. Grátis para quem visita; para quem anuncia, 30 dias grátis.";
+  "Onde comer, onde ficar, passeios, quem presta serviço e vagas de emprego na Rota dos Milagres, com mapa, tempo, marés e contato direto pelo WhatsApp. Grátis para quem visita; para quem anuncia, 30 dias grátis.";
 const PATH = "/viva-rota-dos-milagres";
 const URL = absoluteUrl(PATH);
 
 const PLANOS = [
   { nome: "1 anúncio", preco: "29,90", texto: "Um anúncio no ar" },
   { nome: "2 anúncios", preco: "49,90", texto: "Até dois anúncios no ar" },
-  { nome: "Anúncios ilimitados", preco: "89,90", texto: "Todos os seus anúncios no ar" },
+  { nome: "5 anúncios", preco: "89,90", texto: "Até cinco anúncios no ar" },
 ];
 
 type Item = { icon: ComponentType<{ className?: string }>; titulo: string; texto: string };
@@ -107,10 +110,25 @@ const PARA_QUEM_VISITA: Item[] = [
 const PARA_QUEM_ANUNCIA = [
   "Cadastro pelo próprio app, sem esperar aprovação: completou o anúncio, publicou.",
   "Perfil com fotos, logo, horário, ponto no mapa e catálogo: cardápio, acomodações, roteiros ou serviços.",
-  "O cliente fala direto com você: WhatsApp, ligação, mensagens no app e pedido de orçamento.",
+  "O cliente fala direto com você: WhatsApp, ligação ou mensagens no app.",
   "Sem comissão sobre os seus negócios, e sem destaque pago: a ordem dos resultados nunca depende de pagamento.",
   "“Seus números”: quantas pessoas abriram o anúncio e tocaram em WhatsApp, ligar ou “Como chegar”.",
   "Empresa com CNPJ ativo ganha o selo “Empresa com CNPJ”, conferido na Receita Federal.",
+  "Indique e ganhe: cada comerciante que você indicar e assinar vale 1 mês grátis do seu plano.",
+];
+
+const EMPREGO_PROCURA = [
+  "Vagas de pousadas, restaurantes, comércio, casas e obras da região, por cidade e por área.",
+  "Salário, tipo de contrato e o que a vaga pede, antes de você chamar.",
+  "Candidatura direto pelo WhatsApp de quem publicou: sem cadastro de currículo e sem intermediário.",
+  "Não precisa de conta para ver as vagas, em português, inglês ou espanhol.",
+];
+
+const EMPREGO_CONTRATA = [
+  "Grátis: qualquer conta com cadastro completo e celular confirmado publica.",
+  "Cada vaga fica 30 dias no ar e pode ser renovada; preencheu, marque como preenchida.",
+  "Até 5 vagas no ar ao mesmo tempo por conta.",
+  "Os interessados chamam no WhatsApp confirmado da sua conta.",
 ];
 
 const PASSOS: Item[] = [
@@ -136,7 +154,7 @@ const PASSOS: Item[] = [
 const FAQ = [
   {
     q: "Quem visita a região paga alguma coisa?",
-    a: "Não. Turistas e moradores usam o app de graça e nem precisam de conta para navegar. A conta serve para avaliar, conversar com anunciantes, anunciar nos classificados e guardar favoritos.",
+    a: "Não. Turistas e moradores usam o app de graça e nem precisam de conta para navegar. A conta serve para avaliar, conversar com anunciantes, anunciar nos classificados, publicar vagas de emprego e guardar favoritos.",
   },
   {
     q: "O app faz reservas ou recebe pagamentos?",
@@ -152,7 +170,7 @@ const FAQ = [
   },
   {
     q: "Quanto custa anunciar?",
-    a: "Os primeiros 30 dias são grátis, uma vez por celular e por CPF ou CNPJ. Depois, R$ 29,90 por mês (1 anúncio), R$ 49,90 (2 anúncios) ou R$ 89,90 (anúncios ilimitados).",
+    a: "Os primeiros 30 dias são grátis, uma vez por celular e por CPF ou CNPJ. Depois, R$ 29,90 por mês (1 anúncio), R$ 49,90 (2 anúncios) ou R$ 89,90 (até 5 anúncios).",
   },
   {
     q: "Como pago a assinatura?",
@@ -161,6 +179,18 @@ const FAQ = [
   {
     q: "E se eu atrasar o pagamento?",
     a: "Os anúncios continuam no ar por mais 5 dias. Depois ficam ocultos até o pagamento, mas nunca são apagados: pagou, voltam ao ar.",
+  },
+  {
+    q: "Como funciona o Indique e ganhe?",
+    a: "Quem anuncia tem um link e um código de indicação no app. Quando o comerciante indicado paga a primeira mensalidade, você ganha 1 mês grátis do seu plano, sem limite de indicações. No PIX, o mês grátis vale no lugar do próximo PIX; no cartão, a próxima cobrança é devolvida automaticamente. Quem foi indicado tem os mesmos 30 dias grátis de todo mundo.",
+  },
+  {
+    q: "Publicar uma vaga de emprego custa alguma coisa?",
+    a: "Não. As vagas são grátis e não dependem de plano: cada uma fica 30 dias no ar e pode ser renovada, até 5 no ar por conta. A pessoa interessada chama pelo WhatsApp de quem publicou.",
+  },
+  {
+    q: "Como o app protege quem procura emprego?",
+    a: "Só publica quem tem cadastro completo e celular confirmado. Vaga que cobra do candidato (taxa de inscrição, curso, uniforme, kit ou pagamento antecipado) é recusada na hora, e textos suspeitos vão para a moderação. Toda vaga lembra: nunca pague para conseguir um emprego. Viu algo estranho? Toque em Denunciar.",
   },
 ];
 
@@ -225,6 +255,7 @@ function VivaRotaLanding() {
     <SiteShell>
       <Hero />
       <ParaQuemVisita />
+      <Empregos />
       <ParaQuemAnuncia />
       <Planos />
       <Faq />
@@ -305,9 +336,56 @@ function ParaQuemVisita() {
   );
 }
 
+function Empregos() {
+  return (
+    <Section id="empregos" tone="alt" labelledBy="empregos-titulo">
+      <SectionHeader
+        id="empregos-titulo"
+        eyebrow="Novo · Empregos"
+        title="Vagas de emprego da Rota dos Milagres, grátis"
+        description="Quem precisa contratar publica a vaga de graça; quem procura trabalho vê as vagas da região e chama direto no WhatsApp."
+      />
+      <div className="mt-10 grid gap-5 lg:grid-cols-2">
+        <Reveal>
+          <Card className="h-full">
+            <CardContent className="space-y-4 p-6">
+              <IconBadge icon={Search} />
+              <h3 className="text-lg font-semibold">Para quem procura trabalho</h3>
+              <CheckList items={EMPREGO_PROCURA} />
+            </CardContent>
+          </Card>
+        </Reveal>
+        <Reveal delay={0.06}>
+          <Card className="h-full">
+            <CardContent className="space-y-4 p-6">
+              <IconBadge icon={Briefcase} />
+              <h3 className="text-lg font-semibold">Para quem contrata</h3>
+              <CheckList items={EMPREGO_CONTRATA} />
+            </CardContent>
+          </Card>
+        </Reveal>
+      </div>
+      <p className="mt-6 flex items-start gap-2 text-sm text-muted-foreground">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+        <span>
+          Vaga que cobra do candidato é recusada na hora e textos suspeitos vão para a moderação.
+          Nunca pague para conseguir um emprego.
+        </span>
+      </p>
+      <div className="mt-8">
+        <Button asChild size="lg">
+          <a href={APP_URL}>
+            Ver as vagas no app <ArrowRight className="ml-2 h-4 w-4" />
+          </a>
+        </Button>
+      </div>
+    </Section>
+  );
+}
+
 function ParaQuemAnuncia() {
   return (
-    <Section id="anunciantes" tone="alt" labelledBy="anunciantes-titulo">
+    <Section id="anunciantes" labelledBy="anunciantes-titulo">
       <div className="grid gap-12 lg:grid-cols-2">
         <div>
           <SectionHeader
@@ -351,7 +429,7 @@ function ParaQuemAnuncia() {
 
 function Planos() {
   return (
-    <Section id="planos" labelledBy="planos-titulo">
+    <Section id="planos" tone="alt" labelledBy="planos-titulo">
       <SectionHeader
         id="planos-titulo"
         eyebrow="Planos para anunciantes"
@@ -378,8 +456,20 @@ function Planos() {
       <p className="mx-auto mt-6 max-w-2xl text-center text-sm text-muted-foreground">
         Os 30 dias grátis contam a partir da primeira publicação, uma vez por celular e por CPF ou
         CNPJ, sem limite de anúncios. Sem plano, os anúncios ficam ocultos, nunca apagados. Sem
-        comissão.
+        comissão. Vagas de emprego e classificados são grátis e não entram no plano.
       </p>
+      <Card className="mx-auto mt-8 max-w-2xl">
+        <CardContent className="flex gap-4 p-5">
+          <IconBadge icon={Gift} />
+          <div>
+            <p className="font-semibold">Indique e ganhe</p>
+            <p className="mt-1 text-muted-foreground">
+              Indique outro comerciante pelo seu link do app. Quando ele pagar a primeira
+              mensalidade, você ganha 1 mês grátis do seu plano, sem limite de indicações.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
       <div className="mt-8 flex justify-center">
         <Button asChild size="lg">
           <a href={`${APP_URL}/anunciante`}>
@@ -393,7 +483,7 @@ function Planos() {
 
 function Faq() {
   return (
-    <Section id="faq" tone="alt" labelledBy="faq-titulo">
+    <Section id="faq" labelledBy="faq-titulo">
       <SectionHeader
         id="faq-titulo"
         eyebrow="Dúvidas"
