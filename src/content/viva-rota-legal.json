@@ -2,7 +2,7 @@
   "contactEmail": "contato@amtsistemas.com.br",
   "terms": {
     "title": "Termos de uso",
-    "updated": "17/12/2026",
+    "updated": "18/12/2026",
     "intro": "O Viva Rota dos Milagres é um aplicativo da AMT Sistemas que ajuda turistas e moradores a encontrar lugares, empresas e prestadores de serviço da região da Rota dos Milagres, em Alagoas.",
     "sections": [
       {
@@ -47,6 +47,15 @@
         ]
       },
       {
+        "title": "Empregos",
+        "paragraphs": [
+          "Em Empregos, pessoas e empresas da região publicam vagas de trabalho. Publicar é grátis: cada conta pode ter até 5 vagas no ar ao mesmo tempo. A vaga fica no ar por 30 dias e pode ser renovada nos últimos dias ou depois de vencer.",
+          "O app é só a vitrine: não faz seleção, não guarda currículo, não contrata e não responde pela vaga, pelo salário nem pela relação de trabalho, que são combinados diretamente entre quem publicou e quem se candidatou. A candidatura é pelo WhatsApp, que é o telefone confirmado da conta de quem publicou e aparece na vaga junto com o primeiro nome e a inicial do sobrenome.",
+          "A vaga precisa ser de trabalho real, na região. É proibido cobrar qualquer valor de quem se candidata (taxa de inscrição, curso, kit, uniforme, exame ou PIX para garantir a vaga), pedir senha ou dados bancários antes da contratação, publicar propaganda de produto, curso ou \"renda extra\" com investimento, e excluir candidatos por sexo, idade, cor, situação familiar ou outra discriminação proibida por lei. O app recusa textos que cobram do candidato.",
+          "Qualquer pessoa com conta pode denunciar uma vaga. A equipe pode retirá-la, com o motivo mostrado a quem publicou, e encerrar a conta de quem descumprir estes termos. Nunca pague para conseguir um emprego."
+        ]
+      },
+      {
         "title": "Para quem anuncia",
         "paragraphs": [
           "As informações, fotos e preços do anúncio devem ser verdadeiros, atuais e seus. Fotos de outro negócio e anúncios repetidos não são permitidos: o app recusa publicar um anúncio com o mesmo nome de outro na mesma localidade ou com o CNPJ de outro anúncio.",
@@ -80,7 +89,7 @@
   },
   "privacy": {
     "title": "Política de privacidade",
-    "updated": "17/12/2026",
+    "updated": "18/12/2026",
     "intro": "A AMT Sistemas é a controladora dos dados tratados no Viva Rota dos Milagres. Coletamos só o necessário para o app funcionar, conforme a Lei Geral de Proteção de Dados (LGPD).",
     "sections": [
       {
@@ -92,7 +101,7 @@
       {
         "title": "Dados da conta",
         "paragraphs": [
-          "Celular: para entrar com o código enviado pelo WhatsApp, sem senha. Só vira público se você publicar um anúncio ou um classificado (é o WhatsApp do anúncio ou do classificado).",
+          "Celular: para entrar com o código enviado pelo WhatsApp, sem senha. Só vira público se você publicar um anúncio, um classificado ou uma vaga de emprego (é o WhatsApp do anúncio, do classificado ou da vaga).",
           "Nome: aparece nas suas avaliações como primeiro nome e inicial do sobrenome.",
           "Como você usa o app (para conhecer e contratar ou para anunciar; turista ou morador, se quiser informar): para mostrar o que é mais útil para você.",
           "Favoritos, avaliações e denúncias que você fizer.",
@@ -117,6 +126,13 @@
         "paragraphs": [
           "Título, descrição, fotos, preço, categoria, cidade e bairro do classificado ficam públicos enquanto ele estiver no ar, com o seu primeiro nome, a inicial do sobrenome e o WhatsApp da conta.",
           "Depois de vencer, ser marcado como vendido ou retirado pela moderação, o classificado sai da vitrine e fica só em Meus classificados, até você apagá-lo ou excluir a conta."
+        ]
+      },
+      {
+        "title": "Empregos",
+        "paragraphs": [
+          "Função, empresa ou contratante, descrição, área, tipo de trabalho, salário, horário, cidade e bairro da vaga ficam públicos enquanto ela estiver no ar, com o seu primeiro nome, a inicial do sobrenome e o WhatsApp da conta.",
+          "O app não recebe nem guarda currículos: quem se candidata fala com você pelo WhatsApp. Depois de vencer, ser marcada como preenchida ou retirada pela moderação, a vaga sai da vitrine e fica só em Minhas vagas, até você apagá-la ou excluir a conta."
         ]
       },
       {
@@ -146,7 +162,7 @@
       {
         "title": "Por quanto tempo",
         "paragraphs": [
-          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens, anúncios e classificados, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis e da indicação descritos acima e os registros de pagamento da assinatura (valor, forma, data e mês pago, sem o seu nome, telefone ou e-mail), pelo prazo da lei fiscal.",
+          "Enquanto sua conta existir. Ao excluir a conta, apagamos seus dados, favoritos, avaliações, mensagens, anúncios, classificados e vagas de emprego, com as fotos (as conversas são apagadas também para a outra pessoa). Ficam só os códigos do período grátis e da indicação descritos acima e os registros de pagamento da assinatura (valor, forma, data e mês pago, sem o seu nome, telefone ou e-mail), pelo prazo da lei fiscal.",
           "Registros que a lei manda guardar (como os registros de acesso previstos no Marco Civil da Internet) ficam pelo prazo legal."
         ]
       },
