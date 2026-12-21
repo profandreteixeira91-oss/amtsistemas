@@ -1210,6 +1210,8 @@ async function searchNextTarget(sb: SupabaseClient, cfg: Config) {
         google_requisicoes: uso.buscas, custo_estimado_usd: uso.buscas * GOOGLE_USD.busca,
       }).eq("id", busca.id);
     }
+    // Alvo sem nenhuma empresa nova (comum no mapa aberto fora das capitais): o próximo alvo já na rodada seguinte.
+    if (!count.novas) await sb.from("prospeccao_config").update({ rodada_busca_em: null }).eq("id", 1);
     return { alvo: label, ...count, google_buscas: uso.buscas, ...(google ? { google_erro: google } : {}) };
   } catch (err) {
     const erro = (err instanceof Error ? err.message : String(err)).slice(0, 300);
