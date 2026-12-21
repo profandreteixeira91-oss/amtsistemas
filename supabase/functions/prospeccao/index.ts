@@ -956,7 +956,8 @@ async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "em
         const jid = await whatsappJid(destino);
         if (!jid) {
           await fail("Número sem WhatsApp");
-          if (e.whatsapp) await sb.from("prospeccao_empresas").update({ whatsapp: null }).eq("id", e.id);
+          // Sem e-mail, não há outro caminho: sai da fila em vez de ficar "na fila" para sempre.
+          await sb.from("prospeccao_empresas").update({ whatsapp: null, ...(normalizeEmail(e.email) ? {} : { status: "descartada" }) }).eq("id", e.id);
           continue;
         }
         // Linha fixa do SAIR: o suporte do Dojo reconhece a mensagem e põe a conversa na caixa AMT Sistemas.
@@ -1345,10 +1346,13 @@ async function iaPending(sb: SupabaseClient, body: Record<string, unknown>) {
   await sb.from("prospeccao_config").update({ ia_local_visto_em: agora }).eq("id", 1);
   if (cfg.ia_motor !== "local") return { empresas: [], motivo: "O motor das mensagens é a OpenAI (prospeccao_config.ia_motor)." };
   const limite = Math.min(5, Math.max(1, Number(body.limite) || 1));
-  const { data } = await pendingForAi(sb, limite);
+  const { data } = await pendingForAi(sb, limite * 5);
   const out: Array<{ id: string; nome: string; system: string; user: string }> = [];
   const livre = new Date(Date.now() - IA_CLAIM_MIN * 60_000).toISOString();
   for (const e of (data ?? []) as Empresa[]) {
+    if (out.length >= limite) break;
+    // A IA do PC leva minutos por empresa: só escreve para quem dá para contatar.
+    if (!(await reachable(sb, e))) continue;
     // Reserva: duas execuções do PC ao mesmo tempo não pegam a mesma empresa.
     const { data: claimed } = await sb.from("prospeccao_empresas").update({ ia_pedido_em: agora })
       .eq("id", e.id).or(`ia_pedido_em.is.null,ia_pedido_em.lt.${livre}`).select("id");
@@ -1357,6 +1361,27 @@ async function iaPending(sb: SupabaseClient, body: Record<string, unknown>) {
     out.push({ id: e.id, nome: e.nome, ...buildPrompt(facts, cfg.remetente_nome || "AMT Sistemas & Soluções", "local") });
   }
   return { empresas: out };
+}
+
+/**
+ * Empresa com WhatsApp conferido ou e-mail. O telefone sem WhatsApp conferido é checado na Evolution; sem WhatsApp e
+ * sem e-mail, a empresa é descartada (não adianta escrever).
+ */
+async function reachable(sb: SupabaseClient, e: Empresa): Promise<boolean> {
+  if (e.whatsapp) return true;
+  if (e.telefone && evolutionConfig()) {
+    try {
+      if (await whatsappJid(e.telefone)) {
+        await sb.from("prospeccao_empresas").update({ whatsapp: e.telefone }).eq("id", e.id);
+        return true;
+      }
+    } catch {
+      return false; // Evolution fora: tenta de novo na próxima
+    }
+  }
+  if (normalizeEmail(e.email)) return true;
+  await sb.from("prospeccao_empresas").update({ status: "descartada", ia_erro: "Sem WhatsApp nem e-mail" }).eq("id", e.id).eq("status", "nova");
+  return false;
 }
 
 /** Resposta da IA local: grava a análise e, com a rodada ligada, já põe a empresa na fila. */

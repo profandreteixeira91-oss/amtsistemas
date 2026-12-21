@@ -319,9 +319,10 @@ export function buildPrompt(facts: Facts, assinatura: string, modo: "completo" |
     cidade: facts.cidade && `${facts.cidade}${facts.uf ? `/${facts.uf}` : ""}`,
     endereco: facts.endereco,
     avaliacao_google: facts.avaliacao != null ? `${facts.avaliacao} (${facts.total_avaliacoes ?? 0} avaliações)` : null,
-    tem_whatsapp_celular: facts.tem_whatsapp_celular,
-    tem_email: facts.tem_email,
-    ...(modo === "local" ? { oferta_sugerida: ofertaDoSegmento(facts.categoria, facts.nome) } : {}),
+    // Contato não entra no prompt local: o modelo pequeno repetia "sem WhatsApp celular" na mensagem.
+    ...(modo === "local"
+      ? { oferta_sugerida: ofertaDoSegmento(facts.categoria, facts.nome) }
+      : { tem_whatsapp_celular: facts.tem_whatsapp_celular, tem_email: facts.tem_email }),
   }, null, 2)}\n\nFATOS VERIFICADOS:\n${facts.verificados.map((f) => `- ${f}`).join("\n")}`;
   return { system, user };
 }
@@ -372,6 +373,8 @@ export function checkLocalMessages(m: Messages, nome: string, categoria: string 
   if (!cita(m.email_corpo)) return "o e-mail não cita o nome da empresa";
   const inventado = /engajamento|seguidores|muito movimento|bastante movimento|sucesso nas redes|muitos clientes/;
   if ([m.whatsapp, m.email_corpo, m.followup_48h, m.followup_5d].some((t) => inventado.test(fold(t)))) return "a mensagem comenta o que a IA não tem como saber (engajamento, seguidores, movimento)";
+  const interno = /fui encontrad|sem whatsapp|whatsapp celular|nao tem whatsapp|nao tem e-?mail|sem e-?mail/;
+  if ([m.whatsapp, m.email_corpo, m.followup_48h, m.followup_5d].some((t) => interno.test(fold(t)))) return "a mensagem repete dado interno (contato da empresa) ou fala como se a AMT tivesse sido encontrada";
   const comida = COMIDA_RE.test(fold(`${categoria ?? ""} ${nome}`));
   if (!comida && [m.whatsapp, m.email_corpo, m.followup_48h, m.followup_5d].some((t) => /cardapio|delivery/.test(fold(t)))) return "a mensagem fala em cardápio para empresa que não é de alimentação";
   return null;

@@ -66,3 +66,8 @@ Deno.test("oferta do segmento: ótica não recebe cardápio", () => {
   assertEquals(checkLocalMessages(m, "Óticas Larissa Antares", "Ótica"), "a mensagem fala em cardápio para empresa que não é de alimentação");
   assertEquals(checkLocalMessages(m, "Lanchonete Larissa", "Lanchonete"), null);
 });
+
+Deno.test("IA local: mensagem que repete o contato da empresa é recusada", () => {
+  const m = { whatsapp: "Olá, equipe da Ótica Lucena! Fui encontrado em Maceió/AL sem site próprio e sem WhatsApp celular.", email_corpo: "Ótica Lucena", followup_48h: "", followup_5d: "" } as any;
+  assert(checkLocalMessages(m, "Ótica Lucena", "optician")?.startsWith("a mensagem repete dado interno"));
+});
