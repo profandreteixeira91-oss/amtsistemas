@@ -1216,6 +1216,8 @@ async function searchNextTarget(sb: SupabaseClient, cfg: Config) {
   } catch (err) {
     const erro = (err instanceof Error ? err.message : String(err)).slice(0, 300);
     await sb.from("prospeccao_alvos").update({ erro }).eq("id", alvo.id);
+    // Overpass lotado: o alvo volta para o fim da fila (tentado_em) e o próximo é tentado na rodada seguinte (5 min).
+    await sb.from("prospeccao_config").update({ rodada_busca_em: null }).eq("id", 1);
     if (busca) await sb.from("prospeccao_buscas").update({ status: "erro", erro, finished_at: new Date().toISOString() }).eq("id", busca.id);
     return { alvo: label, erro };
   }
