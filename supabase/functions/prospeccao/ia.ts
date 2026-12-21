@@ -1,6 +1,11 @@
 // Inteligência comercial da prospecção: fatos verificados sobre a empresa (dados da fonte e leitura do site) e a
-// análise + mensagens geradas pela OpenAI (segredo OPENAI_API_KEY, o mesmo do agente de desenvolvimento do Control
-// Center; modelo em OPENAI_MODEL, opcional).
+// análise + mensagens. Quem escreve é a IA local do PC do dono (llama.cpp em H:/ia, ferramentas/ia-local no repositório,
+// que busca o prompt por `ia_pendentes` e devolve o texto por `ia_salvar`) ou a OpenAI (segredo OPENAI_API_KEY; modelo
+// em OPENAI_MODEL, opcional), conforme prospeccao_config.ia_motor. Os dois usam o mesmo prompt (buildPrompt) e a mesma
+// leitura da resposta (parseResult).
+//
+// Foco (decisão do dono em 21/12/2026): só desenvolvimento — sites, sistemas sob medida, automações e IA. Produto pronto
+// da AMT (Dojo Manager e outros) não entra na prospecção.
 
 export type Facts = {
   nome: string;
@@ -118,7 +123,7 @@ export async function inspectSite(url: string): Promise<string[]> {
 
 const PORTFOLIO = `
 A. Sites e presença digital: sites institucionais e comerciais, landing pages, páginas de vendas, catálogos digitais, portais, lojas virtuais.
-B. Sistemas: gestão empresarial/ERP sob medida, CRM, sistemas para clínicas, restaurantes, hotéis/pousadas, veterinárias, academias (AMT Dojo Manager), financeiro e cobrança, SaaS e white label, aplicações web, painéis e dashboards.
+B. Sistemas sob medida: gestão empresarial, CRM, agendamento, pedidos, estoque, financeiro e cobrança, aplicações web, painéis e dashboards.
 C. Automação de WhatsApp: atendimento automatizado, chatbots comerciais, qualificação e distribuição de leads, respostas automáticas, agendamento automatizado, integração do WhatsApp com sistemas, notificações e acompanhamento de clientes, recuperação de oportunidades.
 D. Automação comercial e de prospecção: identificação e enriquecimento de leads, mensagens personalizadas, follow-ups, funil de vendas, integração CRM + WhatsApp + e-mail, campanhas.
 E. Automação empresarial: tarefas repetitivas, integração entre plataformas e APIs, processos administrativos e financeiros, cobranças, relatórios automáticos, fluxos de aprovação.
@@ -131,7 +136,7 @@ const SEGMENTS = `
 - Hotéis e pousadas: site com acomodações, reservas e atendimento automatizado.
 - Comércio e lojas: catálogo digital, loja virtual e CRM.
 - Imobiliárias: site, captação de leads e automação comercial.
-- Academias, estúdios e artes marciais: sistema de gestão (alunos, mensalidades, presença), CRM e atendimento automatizado.
+- Academias e estúdios: site com planos e horários, agendamento de aulas e atendimento automatizado no WhatsApp.
 - Salões, barbearias e estética: agendamento online, lembretes automáticos no WhatsApp, site.
 - Pet shops e veterinárias: sistema veterinário, agendamento e lembretes por WhatsApp.
 - Prestadores de serviços: site, prospecção, CRM e automação de atendimento.
@@ -150,6 +155,7 @@ OPORTUNIDADES POR SEGMENTO:
 ${SEGMENTS}
 
 REGRAS OBRIGATÓRIAS:
+0. FOCO: a AMT oferece aqui só desenvolvimento sob medida (sites, sistemas, automações e IA). A empresa não tem site próprio verificado: a 1ª oportunidade é sempre o site (ou página com WhatsApp, catálogo ou agendamento, conforme o segmento); a 2ª, se houver, é uma automação ou sistema simples. Nunca ofereça produto pronto ou de outro nome (ex.: Dojo Manager), nem "teste grátis".
 1. Use apenas os FATOS VERIFICADOS recebidos. Não invente dados (funcionários, faturamento, ferramentas usadas, número de clientes, problemas). Não afirme que a empresa não usa algo sem evidência nos fatos: quando for suposição, trate como hipótese ("muitas empresas do setor...", "talvez", "caso vocês...").
 2. Separe fatos de hipóteses: "oportunidades_presumidas" são hipóteses suas, escritas como hipótese.
 3. Escolha no máximo DUAS oportunidades prioritárias, cada uma ligada a um serviço do portfólio. Prefira a que tem evidência nos fatos (ex.: sem site próprio verificado → site; site sem WhatsApp/chat → automação de atendimento).
@@ -158,8 +164,8 @@ REGRAS OBRIGATÓRIAS:
 6. Mensagens individualizadas: cite o nome da empresa, a cidade e algo concreto dos fatos. Nada de texto genérico quando houver dado específico.
 7. Português do Brasil, tom humano e cordial, sem exageros, sem emojis em excesso (no máximo 1 no WhatsApp), sem CAIXA ALTA, sem prometer preço.
 8. E-MAIL: assunto curto e específico (até 70 caracteres, sem "spam words" como "grátis!!!", "promoção"); corpo com saudação, apresentação breve da AMT Sistemas & Soluções, referência à empresa, a oportunidade identificada, a solução indicada, o benefício esperado e um convite para uma conversa rápida (ex.: 15 minutos). 120 a 180 palavras. Assine com "{assinatura}" e o site amtsistemas.com.br. Não inclua link de descadastro (ele é adicionado automaticamente).
-9. WHATSAPP: curto e conversacional (50 a 90 palavras), saudação, quem está falando ("{assinatura}"), AMT em uma frase, referência à empresa, uma oportunidade, uma possível solução e UMA pergunta simples no fim. Use *negrito* do WhatsApp no máximo uma vez. Termine com a linha: "Se não quiser receber nosso contato, é só responder SAIR."
-10. FOLLOW-UPS (servem para WhatsApp e e-mail): diferentes da primeira mensagem, curtos (25 a 60 palavras), educados, sem pressão, retomando a oportunidade apresentada. followup_48h: retoma e oferece algo útil (ex.: exemplo ou ideia rápida). followup_5d: último contato, deixa a porta aberta. Ambos terminam com "Se preferir não receber mais mensagens, responda SAIR."
+9. WHATSAPP: curto e conversacional (50 a 90 palavras), saudação, quem está falando ("{assinatura}"), AMT em uma frase, referência à empresa, uma oportunidade, uma possível solução e UMA pergunta simples no fim. Use *negrito* do WhatsApp no máximo uma vez. Não escreva a linha de descadastro (SAIR): ela é adicionada automaticamente.
+10. FOLLOW-UPS (servem para WhatsApp e e-mail): diferentes da primeira mensagem, curtos (25 a 60 palavras), educados, sem pressão, retomando a oportunidade apresentada. followup_48h: retoma e oferece algo útil (ex.: exemplo ou ideia rápida). followup_5d: último contato, deixa a porta aberta. Não escreva a linha de descadastro (SAIR): ela é adicionada automaticamente.
 
 Responda SOMENTE com um JSON válido neste formato:
 {
@@ -177,6 +183,32 @@ Responda SOMENTE com um JSON válido neste formato:
   "followup_48h": "string",
   "followup_5d": "string"
 }`;
+
+/**
+ * Versão curta para a IA local (llama.cpp no processador do PC do dono, ~1,5 token/s): as mesmas regras, sem os campos
+ * de análise que a mensagem não usa e com textos mais curtos. Medido em 21/12/2026: o prompt completo levava ~15 min por
+ * empresa no i5-3330.
+ */
+const LOCAL_SYSTEM_PROMPT = `Você escreve a prospecção da AMT Sistemas & Soluções (amtsistemas.com.br), que desenvolve sob medida sites, sistemas, automação de WhatsApp e inteligência artificial para pequenas empresas.
+
+A empresa recebida não tem site próprio funcionando (os fatos dizem se não tem site, se tem só rede social ou se o site está fora do ar ou antigo). Ofereça o site (ou uma página com WhatsApp, catálogo, cardápio, orçamento online ou agendamento, conforme o segmento) e, só se fizer sentido, UMA automação simples. Se os fatos citarem uma reclamação dos clientes, mostre como resolver, sem citar a avaliação.
+
+REGRAS:
+- Use só os fatos recebidos. O que não estiver neles é hipótese ("talvez", "caso vocês..."). Você não sabe nada sobre movimento, engajamento, seguidores, clientes ou produtos da empresa: não comente.
+- O nome da empresa é um nome, não um produto. Cite o nome da empresa e a cidade no e-mail e no WhatsApp. Fale do benefício para o negócio (mais clientes, menos trabalho manual, atendimento mais rápido).
+- Sem preço, sem prometer resultado, sem "teste grátis", sem produto pronto ou de outro nome.
+- Português do Brasil, tom humano e cordial, no máximo 1 emoji no WhatsApp, sem CAIXA ALTA.
+- Não escreva linha de descadastro nem a palavra SAIR: ela entra automaticamente.
+- Assine como "{assinatura}".
+
+Responda SOMENTE com este JSON:
+{"segmento": "string", "classificacao": "alta | media | baixa", "confianca": "alta | media | baixa", "justificativa": "1 frase",
+"oportunidades": [{"titulo": "string", "servico": "string", "motivo": "o fato que sustenta"}],
+"email_assunto": "até 60 caracteres, sem palavras de spam",
+"email_corpo": "90 a 130 palavras com quebras de linha \\n: saudação, quem somos em 1 frase, a empresa, a oportunidade, o benefício, convite para uma conversa de 15 minutos, assinatura e amtsistemas.com.br",
+"whatsapp": "40 a 70 palavras: 'Olá, equipe da <nome da empresa>!', quem fala, que encontrou a empresa em <cidade> sem site próprio, a oportunidade e UMA pergunta simples no fim",
+"followup_48h": "20 a 40 palavras: retoma com uma ideia útil, sem pressão",
+"followup_5d": "20 a 35 palavras: último contato, deixa a porta aberta"}`;
 
 /* --------------------------------- OpenAI --------------------------------- */
 
@@ -244,13 +276,22 @@ const level = (v: unknown): "alta" | "media" | "baixa" => {
   return s.startsWith("alt") ? "alta" : s.startsWith("med") ? "media" : "baixa";
 };
 
-const WA_OPTOUT = "Se não quiser receber nosso contato, é só responder SAIR.";
-const FU_OPTOUT = "Se preferir não receber mais mensagens, responda SAIR.";
-const ensureOptout = (text: string, line: string) => (/\bSAIR\b/.test(text) ? text : `${text}\n\n${line}`);
+/**
+ * Linha fixa do fim de toda mensagem de WhatsApp da prospecção (1ª e follow-ups). O suporte do Dojo
+ * (amtdojomanager, supabase/functions/support-inbox/amt-sistemas.ts) reconhece esta frase para pôr a conversa na caixa
+ * "AMT Sistemas" e não responder com o menu do Dojo: ao mudá-la, mude lá e faça o deploy das duas funções.
+ */
+export const PROSPECT_OPTOUT_LINE = "Se não quiser receber contato da AMT Sistemas, é só responder SAIR.";
 
-export async function analyze(facts: Facts, assinatura: string): Promise<{ analysis: Analysis; messages: Messages; model: string }> {
-  if (!aiConfigured()) throw new Error("IA não configurada (segredo OPENAI_API_KEY).");
-  const system = SYSTEM_PROMPT.replaceAll("{assinatura}", assinatura);
+/** Troca qualquer linha de SAIR escrita pela IA pela linha fixa. */
+export function withOptoutLine(text: string): string {
+  const body = text.split("\n").filter((l) => !/\bSAIR\b/i.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return body ? `${body}\n\n${PROSPECT_OPTOUT_LINE}` : "";
+}
+
+/** Prompt da análise (sistema + empresa). "local": a versão curta para a IA do PC (mesmas regras, menos texto). */
+export function buildPrompt(facts: Facts, assinatura: string, modo: "completo" | "local" = "completo"): { system: string; user: string } {
+  const system = (modo === "local" ? LOCAL_SYSTEM_PROMPT : SYSTEM_PROMPT).replaceAll("{assinatura}", assinatura);
   const user = `Analise esta empresa e gere as mensagens.\n\nDADOS DA EMPRESA (fonte: ${facts.origem ?? "não informada"}):\n${JSON.stringify({
     nome: facts.nome,
     categoria: facts.categoria,
@@ -259,9 +300,63 @@ export async function analyze(facts: Facts, assinatura: string): Promise<{ analy
     avaliacao_google: facts.avaliacao != null ? `${facts.avaliacao} (${facts.total_avaliacoes ?? 0} avaliações)` : null,
     tem_whatsapp_celular: facts.tem_whatsapp_celular,
     tem_email: facts.tem_email,
-    sistema_da_amt_em_foco: facts.sistema_foco,
   }, null, 2)}\n\nFATOS VERIFICADOS:\n${facts.verificados.map((f) => `- ${f}`).join("\n")}`;
+  return { system, user };
+}
 
+/** Lê o JSON devolvido pela IA (OpenAI ou local). Erro em português quando vem fora do formato ou sem as mensagens. */
+export function parseResult(text: string): { analysis: Analysis; messages: Messages } {
+  let data: Record<string, unknown>;
+  try {
+    // Modelos locais às vezes cercam o JSON com ```json ... ```.
+    const raw = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+    data = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  } catch {
+    throw new Error("A IA devolveu uma resposta fora do formato.");
+  }
+  const oportunidades = (Array.isArray(data.oportunidades) ? data.oportunidades : []).slice(0, 2).map((o: any) => ({
+    titulo: clean(o?.titulo, 120), servico: clean(o?.servico, 160), problema: clean(o?.problema, 400),
+    motivo: clean(o?.motivo, 400), argumento: clean(o?.argumento, 500),
+  })).filter((o) => o.titulo || o.servico);
+  const analysis: Analysis = {
+    segmento: clean(data.segmento, 120),
+    porte_estimado: clean(data.porte_estimado, 200),
+    presenca_digital: clean(data.presenca_digital, 500),
+    oportunidades_presumidas: (Array.isArray(data.oportunidades_presumidas) ? data.oportunidades_presumidas : []).map((s) => clean(s, 300)).filter(Boolean).slice(0, 6),
+    oportunidades,
+    classificacao: level(data.classificacao),
+    confianca: level(data.confianca),
+    justificativa: clean(data.justificativa, 500),
+  };
+  const messages: Messages = {
+    email_assunto: clean(data.email_assunto, 120),
+    email_corpo: clean(data.email_corpo, 4000),
+    whatsapp: withOptoutLine(clean(data.whatsapp, 1500)),
+    followup_48h: withOptoutLine(clean(data.followup_48h, 1000)),
+    followup_5d: withOptoutLine(clean(data.followup_5d, 1000)),
+  };
+  if (!messages.email_corpo || !messages.whatsapp) throw new Error("A IA não gerou as mensagens.");
+  return { analysis, messages };
+}
+
+/**
+ * Conferência das mensagens da IA local (modelo pequeno inventa): o WhatsApp e o e-mail citam a empresa e nenhum dos
+ * dois fala do que a IA não tem como saber. Devolve o motivo da recusa ou null; recusada, a empresa volta para a IA.
+ */
+export function checkLocalMessages(m: Messages, nome: string): string | null {
+  const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const palavras = fold(nome).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !["the", "dos", "das", "ltda", "comercio"].includes(w));
+  const cita = (t: string) => !palavras.length || palavras.some((w) => fold(t).includes(w));
+  if (!cita(m.whatsapp)) return "o WhatsApp não cita o nome da empresa";
+  if (!cita(m.email_corpo)) return "o e-mail não cita o nome da empresa";
+  const inventado = /engajamento|seguidores|muito movimento|bastante movimento|sucesso nas redes|muitos clientes/;
+  if ([m.whatsapp, m.email_corpo, m.followup_48h, m.followup_5d].some((t) => inventado.test(fold(t)))) return "a mensagem comenta o que a IA não tem como saber (engajamento, seguidores, movimento)";
+  return null;
+}
+
+export async function analyze(facts: Facts, assinatura: string): Promise<{ analysis: Analysis; messages: Messages; model: string }> {
+  if (!aiConfigured()) throw new Error("IA não configurada (segredo OPENAI_API_KEY).");
+  const { system, user } = buildPrompt(facts, assinatura);
   const preferred = (Deno.env.get("OPENAI_MODEL") ?? "").trim();
   const models = [...new Set([preferred, ...FALLBACK_MODELS].filter(Boolean))];
   let lastError = "IA indisponível.";
@@ -274,39 +369,11 @@ export async function analyze(facts: Facts, assinatura: string): Promise<{ analy
       keyCheck = null;
       throw new Error(friendlyOpenAiError(r.status, r.message).slice(0, 300));
     }
-    let data: Record<string, unknown>;
     try {
-      data = JSON.parse(r.text);
-    } catch {
-      lastError = "A IA devolveu uma resposta fora do formato.";
-      continue;
+      return { ...parseResult(r.text), model };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : String(err);
     }
-    const oportunidades = (Array.isArray(data.oportunidades) ? data.oportunidades : []).slice(0, 2).map((o: any) => ({
-      titulo: clean(o?.titulo, 120), servico: clean(o?.servico, 160), problema: clean(o?.problema, 400),
-      motivo: clean(o?.motivo, 400), argumento: clean(o?.argumento, 500),
-    })).filter((o) => o.titulo || o.servico);
-    const analysis: Analysis = {
-      segmento: clean(data.segmento, 120),
-      porte_estimado: clean(data.porte_estimado, 200),
-      presenca_digital: clean(data.presenca_digital, 500),
-      oportunidades_presumidas: (Array.isArray(data.oportunidades_presumidas) ? data.oportunidades_presumidas : []).map((s) => clean(s, 300)).filter(Boolean).slice(0, 6),
-      oportunidades,
-      classificacao: level(data.classificacao),
-      confianca: level(data.confianca),
-      justificativa: clean(data.justificativa, 500),
-    };
-    const messages: Messages = {
-      email_assunto: clean(data.email_assunto, 120),
-      email_corpo: clean(data.email_corpo, 4000),
-      whatsapp: ensureOptout(clean(data.whatsapp, 1500), WA_OPTOUT),
-      followup_48h: ensureOptout(clean(data.followup_48h, 1000), FU_OPTOUT),
-      followup_5d: ensureOptout(clean(data.followup_5d, 1000), FU_OPTOUT),
-    };
-    if (!messages.email_corpo || !messages.whatsapp) {
-      lastError = "A IA não gerou as mensagens.";
-      continue;
-    }
-    return { analysis, messages, model };
   }
   throw new Error(`OpenAI: ${lastError}`.slice(0, 300));
 }

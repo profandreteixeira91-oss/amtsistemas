@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  Ban, CheckCircle2, CircleAlert, ExternalLink, Loader2, Mail, MapPin, MessageCircle, Play, Search, Send, Sparkles, Star, Trash2, UserPlus, X,
+  Ban, CheckCircle2, CircleAlert, Download, ExternalLink, Loader2, Mail, MapPin, MessageCircle, Play, Search, Send, Sparkles, Star, Trash2, UserPlus, X,
 } from "lucide-react";
 
 import { ProspectIntelligenceSheet } from "@/components/admin/ProspectIntelligence";
@@ -15,6 +15,7 @@ import {
   type Channel, type Dispatch, type Prospect, type ProspectConfig, type ProspectSearch, type ProspectingStatus, type SearchResult,
   type SearchSource,
 } from "@/lib/admin/prospecting";
+import { byScore, FAIXA_LABEL, prospectsCsv, SITE_LABEL } from "@/lib/admin/prospecting";
 
 // Prospecção ativa: empresas sem site próprio (busca no OpenStreetMap ou no Google Maps, ou lista importada), primeiro
 // contato automático por WhatsApp (número do suporte) e e-mail (Gmail), e quem responde vai para o funil de Leads. A fila
@@ -113,7 +114,7 @@ export function ProspectingWorkspace() {
     [
       "Enviados hoje",
       status ? `${status.enviados_hoje.whatsapp} + ${status.enviados_hoje.email}` : "…",
-      config ? `WhatsApp (máx. ${config.limite_whatsapp_dia}) + e-mail (máx. ${config.limite_email_dia})` : "",
+      status ? `WhatsApp (hoje até ${status.limite_hoje.whatsapp}) + e-mail (hoje até ${status.limite_hoje.email})` : "",
     ],
     ["Responderam", String(counts.replied), counts.rate === null ? "Nenhum contato feito ainda" : `${counts.rate}% das contatadas`],
   ];
@@ -132,7 +133,15 @@ export function ProspectingWorkspace() {
             <>
               <Check ok label={status.google ? "OpenStreetMap + Google" : "OpenStreetMap"} detail={status.google ? "Busca grátis no OpenStreetMap e no Google Maps (chave configurada)" : "Busca grátis no OpenStreetMap. O Google Maps entra quando o segredo GOOGLE_PLACES_API_KEY for cadastrado."} />
               <Check ok={status.whatsapp_conectado} label="WhatsApp" detail={status.whatsapp_conectado ? `Instância ${status.instancia} conectada` : "WhatsApp do suporte desconectado ou não configurado"} />
-              <Check ok={status.ia} label="IA" detail={status.ia ? "OpenAI funcionando para as análises e mensagens" : status.ia_erro ?? "Falta o segredo OPENAI_API_KEY"} />
+              {config?.ia_motor === "local" ? (
+                <Check
+                  ok={localAiOnline(status.ia_local_visto_em)}
+                  label="IA local"
+                  detail={status.ia_local_visto_em ? `O PC pediu empresas ${timeAgo(status.ia_local_visto_em)} · ${status.rodada.ia_pendentes} esperando mensagem` : "O PC ainda não se conectou (ferramentas/ia-local)"}
+                />
+              ) : (
+                <Check ok={status.ia} label="IA" detail={status.ia ? "OpenAI funcionando para as análises e mensagens" : status.ia_erro ?? "Falta o segredo OPENAI_API_KEY"} />
+              )}
               <Check ok={!!status.gmail} label="Gmail" detail={status.gmail ?? "Faltam os segredos GMAIL_USER e GMAIL_APP_PASSWORD"} />
             </>
           ) : null}
@@ -149,7 +158,7 @@ export function ProspectingWorkspace() {
         </div>
       ) : null}
 
-      {status && !status.ia ? (
+      {status && !status.ia && config?.ia_motor === "openai" ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <p className="font-semibold">A IA está fora do ar: as mensagens personalizadas não podem ser geradas.</p>
           <p className="mt-1">{status.ia_erro ?? "Falta o segredo OPENAI_API_KEY."}</p>
@@ -178,6 +187,7 @@ export function ProspectingWorkspace() {
           <strong className={config.email_ativo ? "text-emerald-700" : "text-slate-700"}>{config.email_ativo ? "ligado" : "desligado"}</strong>
           {status ? ` · ${status.dentro_do_horario ? "dentro do horário de envio" : "fora do horário de envio"}` : ""}
           {config.ultima_execucao ? ` · última rodada ${timeAgo(config.ultima_execucao)}` : ""}
+          {" · "}rodada automática <strong className={config.rodada_ativa ? "text-emerald-700" : "text-slate-700"}>{config.rodada_ativa ? "ligada" : "desligada"}</strong>
         </p>
       ) : null}
 
@@ -198,7 +208,7 @@ export function ProspectingWorkspace() {
       ) : tab === "envios" ? (
         <DispatchPanel dispatches={dispatches} prospects={all} onChanged={refresh} onMessage={setMessage} />
       ) : config ? (
-        <SettingsPanel config={config} onSaved={async () => { await Promise.all([refresh(), refreshStatus()]); }} onMessage={setMessage} />
+        <SettingsPanel config={config} status={status} onSaved={async () => { await Promise.all([refresh(), refreshStatus()]); }} onMessage={setMessage} />
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Configuração ainda não criada no banco.</div>
       )}
@@ -219,6 +229,7 @@ function ProspectsPanel({
   onMessage: (m: string) => void;
 }) {
   const [opportunity, setOpportunity] = useState("");
+  const [faixa, setFaixa] = useState("");
   const [progress, setProgress] = useState<{ done: number; total: number; failed: number } | null>(null);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ativas");
@@ -236,8 +247,11 @@ function ProspectsPanel({
     const text = [p.nome, p.categoria, p.cidade, p.endereco, p.telefone, p.email].join(" ").toLowerCase();
     const statusOk = status === "todas" || (status === "ativas" ? !CLOSED_PROSPECT.includes(p.status) : p.status === status);
     const opportunityOk = !opportunity || (opportunity === "sem" ? !p.oportunidade : p.oportunidade === opportunity);
-    return statusOk && opportunityOk && (!uf || p.uf === uf) && (!onlyWhatsapp || p.whatsapp) && (!onlyEmail || p.email) && (!term || text.includes(term));
+    const faixaOk = !faixa || (faixa === "sem" ? !p.faixa : p.faixa === faixa);
+    return statusOk && opportunityOk && faixaOk && (!uf || p.uf === uf) && (!onlyWhatsapp || p.whatsapp) && (!onlyEmail || p.email) && (!term || text.includes(term));
   });
+  // Lista priorizada: os mais quentes primeiro (nota da rodada).
+  filtered.sort(byScore);
   const visible = filtered.slice(0, ROW_LIMIT);
   const open = all.find((p) => p.id === openId) ?? null;
   const allVisibleSelected = visible.length > 0 && visible.every((p) => selected.has(p.id));
@@ -338,12 +352,22 @@ function ProspectsPanel({
           <option value="baixa">Oportunidade baixa ({all.filter((p) => p.oportunidade === "baixa").length})</option>
           <option value="sem">Sem análise ({all.filter((p) => !p.oportunidade).length})</option>
         </select>
+        <select value={faixa} onChange={(e) => setFaixa(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-950" aria-label="Faixa da nota">
+          <option value="">Toda nota</option>
+          <option value="quente">Quentes, 70+ ({all.filter((p) => p.faixa === "quente").length})</option>
+          <option value="morno">Mornos, 40 a 69 ({all.filter((p) => p.faixa === "morno").length})</option>
+          <option value="frio">Frios, até 39 ({all.filter((p) => p.faixa === "frio").length})</option>
+          <option value="sem">Sem nota ({all.filter((p) => !p.faixa).length})</option>
+        </select>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {([["Com WhatsApp", onlyWhatsapp, setOnlyWhatsapp], ["Com e-mail", onlyEmail, setOnlyEmail]] as const).map(([label, on, set]) => (
           <button key={label} type="button" onClick={() => set(!on)} className={`rounded-full border px-3 py-1.5 text-xs font-medium ${on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{label}</button>
         ))}
-        <span className="text-xs text-slate-500">{filtered.length} empresa(s){filtered.length > ROW_LIMIT ? ` — mostrando as ${ROW_LIMIT} mais recentes` : ""}</span>
+        <span className="text-xs text-slate-500">{filtered.length} empresa(s){filtered.length > ROW_LIMIT ? ` — mostrando as ${ROW_LIMIT} de maior nota` : ""}</span>
+        <button type="button" disabled={!filtered.length} onClick={() => downloadCsv(prospectsCsv(filtered))} className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50" title="Lista com os filtros de agora, da maior para a menor nota">
+          <Download className="h-3.5 w-3.5" /> Exportar CSV
+        </button>
       </div>
 
       {selected.size > 0 ? (
@@ -379,6 +403,7 @@ function ProspectsPanel({
                 <button type="button" onClick={() => setOpenId(p.id)} className="min-w-0 text-left">
                   <p className="truncate font-medium text-slate-950">{p.nome}</p>
                   <p className="mt-0.5 truncate text-xs text-slate-500">{[p.categoria, p.cidade && `${p.cidade}${p.uf ? `/${p.uf}` : ""}`].filter(Boolean).join(" · ")}</p>
+                  {p.motivos?.length ? <p className="mt-0.5 truncate text-[11px] text-slate-400">{p.motivos.join(" · ")}</p> : null}
                 </button>
                 <button type="button" onClick={() => setOpenId(p.id)} className="min-w-0 text-left text-xs">
                   <p className={`truncate ${p.whatsapp ? "text-emerald-700" : "text-slate-500"}`}>{p.whatsapp ? `WhatsApp ${prettyPhone(p.whatsapp)}` : `Fixo ${prettyPhone(p.telefone)}`}</p>
@@ -386,6 +411,7 @@ function ProspectsPanel({
                 </button>
                 <div className="flex flex-col items-start gap-1">
                   <StatusPill status={p.status} />
+                  {p.faixa ? <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold ${FAIXA_LABEL[p.faixa].className}`}>{FAIXA_LABEL[p.faixa].label} {p.nota}</span> : null}
                   {p.oportunidade ? <span className={`whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium ${OPPORTUNITY[p.oportunidade].className}`}>{OPPORTUNITY[p.oportunidade].label.replace("Oportunidade ", "")}</span> : null}
                 </div>
               </div>
@@ -489,8 +515,14 @@ function ProspectDetail({
       <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/60 p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold uppercase tracking-wide text-violet-800">Mensagens de prospecção</p>
+          {p.faixa ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${FAIXA_LABEL[p.faixa].className}`}>{FAIXA_LABEL[p.faixa].label} · nota {p.nota}</span> : null}
           {p.oportunidade ? <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${OPPORTUNITY[p.oportunidade].className}`}>{OPPORTUNITY[p.oportunidade].label}</span> : null}
         </div>
+        {p.motivos?.length || p.situacao_site ? (
+          <p className="text-[11px] text-slate-600">
+            {[p.situacao_site && SITE_LABEL[p.situacao_site], ...(p.motivos ?? [])].filter(Boolean).join(" · ")}
+          </p>
+        ) : null}
         {top ? <p className="text-xs text-slate-700"><strong>{top.servico}</strong> — {top.problema}</p> : <p className="text-xs text-slate-500">Análise comercial, e-mail, WhatsApp e follow-ups personalizados pela IA.</p>}
         <Button size="sm" onClick={() => setSheetOpen(true)} className="w-full gap-1.5 bg-violet-700 text-white hover:bg-violet-800">
           <Sparkles className="h-4 w-4" /> {p.mensagens ? "Ver e editar mensagens" : "Gerar mensagens"}
@@ -852,9 +884,96 @@ function DispatchPanel({
   );
 }
 
+function downloadCsv(text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `prospeccao-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 /* ------------------------------- Configurações ------------------------------- */
 
-function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig; onSaved: () => Promise<void>; onMessage: (m: string) => void }) {
+/** A IA local do PC pediu empresas na última hora? (o PC pergunta a cada 15 minutos enquanto está ligado) */
+function localAiOnline(seen: string | null | undefined) {
+  return !!seen && Date.now() - new Date(seen).getTime() < 3600_000;
+}
+
+const todayBR = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+
+/** Rodada automática: busca no mapa, mensagens pela IA, fila e envio, sem ninguém clicar. */
+function AutoRoundCard({ config, status, form, set, busy, save }: {
+  config: ProspectConfig; status: ProspectingStatus | null; form: ProspectConfig; busy: boolean;
+  set: <K extends keyof ProspectConfig>(key: K, value: ProspectConfig[K]) => void;
+  save: (patch?: Partial<ProspectConfig>) => Promise<void>;
+}) {
+  const r = config.rodada_resultado;
+  const categorias = (status?.categorias_osm ?? []).filter((c) => c.key !== "artes_marciais");
+  return (
+    <div className="space-y-4 rounded-xl border border-blue-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">Rodada automática</h3>
+          <p className="mt-1 text-xs text-slate-500">
+            Sozinha, a cada 5 minutos: busca empresas sem site no OpenStreetMap e, com a chave, no Google Places (gráficas, comunicação
+            visual e óticas primeiro; Alagoas e depois as capitais e cidades médias do Nordeste), confere o site, dá a nota de 0 a 100
+            (quente, morno, frio), a IA escreve as mensagens dos mais quentes primeiro, elas entram na fila e saem pelos canais ligados,
+            dentro dos limites e do horário. Busca de novo quando a fila tem menos que os dias de reserva.
+          </p>
+        </div>
+        <button type="button" disabled={busy} onClick={() => void save({ rodada_ativa: !config.rodada_ativa, ...(!config.rodada_ativa && !config.aquecimento_inicio ? { aquecimento_inicio: todayBR() } : {}) })} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${config.rodada_ativa ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>
+          {config.rodada_ativa ? "Ligada" : "Desligada"}
+        </button>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="block text-sm font-medium text-slate-700">
+          Quem escreve as mensagens
+          <select value={form.ia_motor} onChange={(e) => set("ia_motor", e.target.value as ProspectConfig["ia_motor"])} className={inputClass}>
+            <option value="local">IA local do PC (grátis)</option>
+            <option value="openai">OpenAI (paga)</option>
+          </select>
+        </label>
+        <label className="block text-sm font-medium text-slate-700">
+          Reserva (dias de envio)
+          <input type="number" min={1} max={14} value={form.rodada_reserva_dias} onChange={(e) => set("rodada_reserva_dias", Math.max(1, Math.min(14, Number(e.target.value) || 1)))} className={inputClass} />
+        </label>
+        <label className="block text-sm font-medium text-slate-700">
+          Aquecimento desde
+          <input type="date" value={form.aquecimento_inicio ?? ""} onChange={(e) => set("aquecimento_inicio", e.target.value || null)} className={inputClass} />
+        </label>
+      </div>
+      <p className="text-[11px] text-slate-500">
+        Aquecimento: os limites do dia começam em 30% e chegam ao máximo em 3 semanas (WhatsApp e Gmail novos caem menos em spam e bloqueio).
+        {status ? ` Hoje: até ${status.limite_hoje.whatsapp} WhatsApp e ${status.limite_hoje.email} e-mails.` : ""}
+        {form.ia_motor === "local" ? " IA local: o PC precisa estar ligado para as mensagens serem escritas; o envio continua com o que já estiver pronto." : ""}
+      </p>
+      <div>
+        <p className="text-sm font-medium text-slate-700">Segmentos</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {categorias.map((c) => {
+            const on = form.rodada_categorias.includes(c.key);
+            return (
+              <button key={c.key} type="button" onClick={() => set("rodada_categorias", on ? form.rodada_categorias.filter((k) => k !== c.key) : [...form.rodada_categorias, c.key])} className={`rounded-full border px-3 py-1.5 text-xs font-medium ${on ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{c.label}</button>
+            );
+          })}
+        </div>
+        <p className="mt-1 text-[11px] text-slate-500">Artes marciais fica fora: as academias de luta são prospectadas pelo Dojo Manager (AMT Social).</p>
+      </div>
+      {status ? (
+        <p className="text-xs text-slate-600">
+          Alvos buscados: <strong>{status.rodada.buscados}</strong> de {status.rodada.alvos} · esperando mensagem da IA: <strong>{status.rodada.ia_pendentes}</strong> · na fila: <strong>{status.rodada.na_fila}</strong>
+          {status.faixas ? ` · a contatar: ${status.faixas.quente} quentes, ${status.faixas.morno} mornos, ${status.faixas.frio} frios` : ""}
+          {status.google_mes ? ` · Google no mês: ${status.google_mes.buscas}/${status.google_mes.limite_buscas} buscas e ${status.google_mes.detalhes}/${status.google_mes.limite_detalhes} avaliações` : ""}
+          {r?.em ? ` · última rodada ${timeAgo(r.em)}` : ""}
+          {r?.busca?.alvo ? ` · última busca: ${r.busca.alvo}${r.busca.erro ? ` (falhou: ${r.busca.erro})` : ` (${r.busca.novas ?? 0} novas)`}` : ""}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SettingsPanel({ config, status, onSaved, onMessage }: { config: ProspectConfig; status: ProspectingStatus | null; onSaved: () => Promise<void>; onMessage: (m: string) => void }) {
   const [form, setForm] = useState(config);
   const [busy, setBusy] = useState(false);
   const [testPhone, setTestPhone] = useState("");
@@ -870,9 +989,10 @@ function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig;
     try {
       const next = { ...form, ...patch };
       if (next.whatsapp_ativo && !config.whatsapp_ativo && !window.confirm("Ligar o envio automático pelo WhatsApp do suporte? Se muitas pessoas denunciarem as mensagens, o WhatsApp pode bloquear o número — e com ele o atendimento, o assistente virtual e o follow-up do teste. Comece com poucos envios por dia.")) return;
+      if (next.rodada_ativa && !config.rodada_ativa && !window.confirm("Ligar a rodada automática? A busca, as mensagens e a fila passam a andar sozinhas, e as mensagens saem pelos canais ligados, sem revisão uma a uma.")) return;
       if (next.followup_ativo && !config.followup_ativo && !window.confirm("Ligar os follow-ups automáticos? Quem foi contatado e não respondeu recebe o follow-up de 48 h e, depois, o de 5 dias, com os textos gerados para cada empresa. A sequência para quando a empresa responde ou pede para sair.")) return;
-      const { whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email, followup_ativo, exigir_personalizada, finalidade } = next;
-      await saveProspectConfig({ whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email, followup_ativo, exigir_personalizada, finalidade });
+      const { whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email, followup_ativo, exigir_personalizada, finalidade, rodada_ativa, rodada_categorias, rodada_reserva_dias, aquecimento_inicio, ia_motor } = next;
+      await saveProspectConfig({ whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email, followup_ativo, exigir_personalizada, finalidade, rodada_ativa, rodada_categorias, rodada_reserva_dias, aquecimento_inicio, ia_motor });
       onMessage("Configuração salva.");
       await onSaved();
     } catch (e) {
@@ -904,12 +1024,13 @@ function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig;
 
   return (
     <div className="space-y-5">
+      <AutoRoundCard config={config} status={status} form={form} set={set} busy={busy} save={save} />
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="font-semibold">WhatsApp automático</h3>
-              <p className="mt-1 text-xs text-slate-500">Sai pelo número do suporte (Evolution). A mensagem e as respostas aparecem em /admin › WhatsApp. Quem responder vira lead; quem responder SAIR não recebe mais nada.</p>
+              <p className="mt-1 text-xs text-slate-500">Sai pelo número do suporte (Evolution). A mensagem e as respostas ficam na caixa “AMT Sistemas” de /admin › WhatsApp, fora das conversas do Dojo; o assistente só agradece e chama a equipe. Quem responder vira lead; quem responder SAIR não recebe mais nada.</p>
             </div>
             <button type="button" disabled={busy} onClick={() => void save({ whatsapp_ativo: !config.whatsapp_ativo })} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${config.whatsapp_ativo ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>
               {config.whatsapp_ativo ? "Ligado" : "Desligado"}
@@ -992,7 +1113,7 @@ function SettingsPanel({ config, onSaved, onMessage }: { config: ProspectConfig;
           <h3 className="font-semibold">Modelo geral do WhatsApp</h3>
           <p className="text-[11px] text-slate-500">Usado só quando “Só enviar mensagens personalizadas” estiver desmarcado e a empresa não tiver mensagem gerada.</p>
           <textarea value={form.modelo_whatsapp} onChange={(e) => set("modelo_whatsapp", e.target.value)} className={`${inputClass} min-h-48 font-mono text-xs`} />
-          <p className="text-[11px] text-slate-500">Variáveis: {TEMPLATE_VARIABLES.join(" ")} · *negrito* e _itálico_ do WhatsApp. Mantenha o “responda SAIR”.</p>
+          <p className="text-[11px] text-slate-500">Variáveis: {TEMPLATE_VARIABLES.join(" ")} · *negrito* e _itálico_ do WhatsApp. A linha do SAIR é trocada pela fixa no envio (“Se não quiser receber contato da AMT Sistemas, é só responder SAIR.”).</p>
           <div className="rounded-lg bg-[#e7ffdb] p-3 text-xs whitespace-pre-line text-slate-800">{fillTemplate(form.modelo_whatsapp, example, null)}</div>
           <div className="flex gap-2">
             <input value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="Seu WhatsApp com DDD" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />

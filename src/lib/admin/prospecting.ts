@@ -72,6 +72,15 @@ export type Prospect = {
   origem_dados: string | null;
   primeiro_contato_em: string | null;
   ultimo_contato_em: string | null;
+  /** Nota do lead (0 a 100) e os sinais dela (supabase/functions/prospeccao/pontuacao.ts). */
+  nicho: string | null;
+  nota: number | null;
+  faixa: "quente" | "morno" | "frio" | null;
+  motivos: string[] | null;
+  situacao_site: "sem_site" | "rede_social" | "quebrado" | "fraco" | "ok" | "a_verificar" | null;
+  ultima_avaliacao_em: string | null;
+  dor: string | null;
+  franquia: boolean;
 };
 
 export type ProspectSearch = {
@@ -123,6 +132,19 @@ export type ProspectConfig = {
   followup_ativo: boolean;
   exigir_personalizada: boolean;
   finalidade: string;
+  /** Rodada automática: busca, mensagens e fila sozinhas (supabase/functions/prospeccao, autoRound). */
+  rodada_ativa: boolean;
+  rodada_categorias: string[];
+  rodada_reserva_dias: number;
+  rodada_resultado: {
+    enfileiradas?: number; reserva?: number; precisa?: number; em?: string;
+    busca?: { alvo?: string; novas?: number; encontradas?: number; erro?: string; status?: string } | null;
+  } | null;
+  /** Início do aquecimento (limites de 30% a 100% em 3 semanas). */
+  aquecimento_inicio: string | null;
+  /** Quem escreve as mensagens: a IA local do PC (H:/ia) ou a OpenAI. */
+  ia_motor: "local" | "openai";
+  ia_local_visto_em: string | null;
 };
 
 export type ProspectingStatus = {
@@ -137,6 +159,12 @@ export type ProspectingStatus = {
   instancia: string | null;
   enviados_hoje: { whatsapp: number; email: number };
   dentro_do_horario: boolean;
+  /** Limite de hoje com o aquecimento. */
+  limite_hoje: { whatsapp: number; email: number };
+  rodada: { alvos: number; buscados: number; ia_pendentes: number; na_fila: number };
+  faixas?: { quente: number; morno: number; frio: number };
+  google_mes?: { buscas: number; detalhes: number; limite_buscas: number; limite_detalhes: number };
+  ia_local_visto_em: string | null;
 };
 
 export type SearchSource = "osm" | "google";
@@ -356,4 +384,37 @@ export function parseImport(text: string): { rows: ImportRow[]; columns: string[
     if (row.nome) rows.push(row);
   }
   return { rows, columns: map.filter(Boolean) as string[], error: rows.length ? null : "Nenhuma linha com nome." };
+}
+
+export const FAIXA_LABEL: Record<"quente" | "morno" | "frio", { label: string; className: string }> = {
+  quente: { label: "Quente", className: "border-red-200 bg-red-50 text-red-700" },
+  morno: { label: "Morno", className: "border-amber-200 bg-amber-50 text-amber-800" },
+  frio: { label: "Frio", className: "border-sky-200 bg-sky-50 text-sky-700" },
+};
+
+export const SITE_LABEL: Record<string, string> = {
+  sem_site: "sem site", rede_social: "só rede social", quebrado: "site fora do ar", fraco: "site fraco", ok: "site ok", a_verificar: "site a conferir",
+};
+
+/** Maior nota primeiro; sem nota no fim; empate, a mais recente. */
+export function byScore(a: Pick<Prospect, "nota" | "created_at">, b: Pick<Prospect, "nota" | "created_at">) {
+  return (b.nota ?? -1) - (a.nota ?? -1) || b.created_at.localeCompare(a.created_at);
+}
+
+/** Lista priorizada em CSV (separador ;, para abrir direto no Excel em português). */
+export function prospectsCsv(list: Prospect[]): string {
+  const head = ["nota", "faixa", "nome", "nicho", "cidade/bairro", "telefone", "tipo_telefone", "situacao_site", "n_avaliacoes", "nota_google",
+    "ultima_avaliacao", "idade_cnpj", "porte", "dor_principal", "motivos", "google_maps_url", "status_prospeccao", "data_ultimo_contato", "origem_dado"];
+  const cell = (v: unknown) => {
+    const t = v === null || v === undefined ? "" : String(v);
+    return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const day = (v: string | null) => (v ? v.slice(0, 10) : "");
+  const rows = [...list].sort(byScore).map((p) => [
+    p.nota, p.faixa, p.nome, p.nicho ?? p.categoria, [p.cidade && `${p.cidade}${p.uf ? `/${p.uf}` : ""}`, p.endereco].filter(Boolean).join(" · "),
+    prettyPhone(p.whatsapp ?? p.telefone), p.whatsapp ? "celular" : p.telefone ? "fixo" : "", p.situacao_site ? SITE_LABEL[p.situacao_site] : "",
+    p.total_avaliacoes, p.avaliacao, day(p.ultima_avaliacao_em), "", "", p.dor, (p.motivos ?? []).join(" · "), p.google_maps_url, p.status,
+    day(p.ultimo_contato_em), p.origem_dados,
+  ].map(cell).join(";"));
+  return "\ufeff" + [head.join(";"), ...rows].join("\r\n");
 }

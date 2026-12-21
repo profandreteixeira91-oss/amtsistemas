@@ -1,7 +1,11 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
-import { aiKeyStatus, analyze, inspectSite, type Messages } from "./ia.ts";
+import { limiteDoDia, todayBR } from "./aquecimento.ts";
+import { isAutoReply } from "./respostas.ts";
+import { dorDasAvaliacoes, scoreLead, type LeadSinais, type SituacaoSite } from "./pontuacao.ts";
+import { checkSite, SOCIAL_RE } from "./site.ts";
+import { aiKeyStatus, analyze, buildPrompt, checkLocalMessages, inspectSite, parseResult, withOptoutLine, type Analysis, type Messages } from "./ia.ts";
 
 // Prospecção ativa do Control Center (/admin › Prospecção).
 //
@@ -22,6 +26,14 @@ import { aiKeyStatus, analyze, inspectSite, type Messages } from "./ia.ts";
 // - Follow-ups (etapas 1 e 2 em prospeccao_envios): só com "followup_ativo", para quem foi contatado e não respondeu,
 //   48 h e 5 dias depois do primeiro contato, com os textos gerados para a empresa; mesmos limites e horários.
 // - Histórico: prospeccao_interacoes (análises, envios, contatos manuais, respostas, interesse, descadastro).
+// - Rodada automática (decisão do dono em 21/12/2026, só com "rodada_ativa"): a cada rodada do cron põe na fila as
+//   empresas novas que já têm mensagem, e, com a reserva abaixo de "rodada_reserva_dias" dias de envio, busca no
+//   OpenStreetMap o próximo alvo (prospeccao_alvos: cidade × segmento, Alagoas primeiro, no máximo uma busca a cada
+//   SEARCH_GAP_MIN). Quem escreve as mensagens é a IA local do PC do dono (ia_motor 'local': ferramentas/ia-local pede
+//   as empresas por "ia_pendentes" e devolve por "ia_salvar", com o segredo PROSPECCAO_IA_SECRET) ou a OpenAI (uma
+//   empresa por rodada). Os limites do dia sobem em 3 semanas a partir de "aquecimento_inicio" (limiteDoDia).
+// - Toda mensagem de WhatsApp termina com a linha fixa do SAIR (PROSPECT_OPTOUT_LINE em ia.ts), que o suporte do Dojo
+//   usa para pôr a conversa na caixa "AMT Sistemas" (support-inbox/amt-sistemas.ts no repositório amtdojomanager).
 //
 // Entradas:
 //   pg_cron: POST { action: "cron" } com x-admin-push-secret (ADMIN_PUSH_SECRET); { action: "analisar", id } também.
@@ -35,6 +47,7 @@ import { aiKeyStatus, analyze, inspectSite, type Messages } from "./ia.ts";
 //   SUPPORT_WHATSAPP_INSTANCE             — opcional; padrão amt-suporte
 //   ADMIN_PUSH_SECRET                     — já usado pelo admin-push/admin-monitor
 //   OPENAI_API_KEY, OPENAI_MODEL          — IA das mensagens (a chave já existe no projeto; modelo opcional)
+//   PROSPECCAO_IA_SECRET                  — IA local do PC do dono (o mesmo valor fica no Gerenciador de Credenciais)
 // Deploy: npx supabase functions deploy prospeccao --project-ref yqxmxevphdumyuwlvppg --use-api --no-verify-jwt
 
 const ALLOWED_ORIGINS = ["https://amtsistemas.com.br", "https://www.amtsistemas.com.br"];
@@ -104,6 +117,10 @@ type Config = {
   remetente_nome: string; modelo_whatsapp: string; assunto_email: string; modelo_email: string;
   proximo_whatsapp_em: string | null; proximo_email_em: string | null;
   followup_ativo: boolean; exigir_personalizada: boolean;
+  rodada_ativa: boolean; rodada_categorias: string[]; rodada_reserva_dias: number; rodada_busca_em: string | null;
+  aquecimento_inicio: string | null; ia_motor: "local" | "openai"; ia_local_visto_em: string | null;
+  pontuacao_pesos: Record<string, number> | null; rodada_google: boolean;
+  google_limite_buscas_mes: number; google_limite_detalhes_mes: number;
 };
 
 async function loadConfig(sb: SupabaseClient): Promise<Config> {
@@ -138,10 +155,13 @@ type Empresa = {
   avaliacao: number | null; total_avaliacoes: number | null; rede_social: string | null;
   website: string | null; tem_site: boolean; origem_dados: string | null; mensagens: Messages | null;
   primeiro_contato_em: string | null;
+  google_place_id: string | null; nicho: string | null; nota: number | null; faixa: string | null; motivos: string[] | null;
+  situacao_site: SituacaoSite | null; operacional: boolean | null; tem_horario: boolean | null; ultima_avaliacao_em: string | null;
+  dor: string | null; franquia: boolean;
 };
 
 const EMPRESA_COLUMNS =
-  "id, nome, categoria, cidade, uf, telefone, whatsapp, email, status, sistema_id, endereco, google_maps_url, lead_id, avaliacao, total_avaliacoes, rede_social, website, tem_site, origem_dados, mensagens, primeiro_contato_em";
+  "id, nome, categoria, cidade, uf, telefone, whatsapp, email, status, sistema_id, endereco, google_maps_url, lead_id, avaliacao, total_avaliacoes, rede_social, website, tem_site, origem_dados, mensagens, primeiro_contato_em, google_place_id, nicho, nota, faixa, motivos, situacao_site, operacional, tem_horario, ultima_avaliacao_em, dor, franquia";
 
 /** Situações em que a empresa não recebe mais nada automático. */
 const CLOSED_STATUSES = ["descartada", "optout", "respondeu", "interessado", "sem_interesse"];
@@ -168,7 +188,6 @@ async function sistemaNome(sb: SupabaseClient, id: string | null): Promise<strin
   return (data?.nome as string | undefined) ?? null;
 }
 
-const SOCIAL_RE = /(instagram\.com|facebook\.com|fb\.com|linktr\.ee|wa\.me|whatsapp\.com|linkedin\.com|tiktok\.com|youtube\.com|google\.com|business\.site|goo\.gl|bit\.ly|ifood\.com\.br|beacons\.ai)/i;
 
 /** "Cidade/UF" ou "Cidade - UF". */
 function parseCity(raw: string): { cidade: string; uf: string | null } | null {
@@ -196,6 +215,10 @@ type Candidate = {
   mapsUrl: string | null;
   avaliacao?: number | null;
   totalAvaliacoes?: number | null;
+  /** Chave do segmento (OSM_CATEGORIES) da busca que achou a empresa. */
+  nicho?: string | null;
+  operacional?: boolean | null;
+  temHorario?: boolean | null;
 };
 
 type Counters = { encontradas: number; novas: number; com_site: number; duplicadas: number; sem_telefone: number };
@@ -206,8 +229,9 @@ const zeroCount = (): Counters => ({ encontradas: 0, novas: 0, com_site: 0, dupl
  * (mesmo identificador da fonte ou o mesmo telefone/e-mail vindo de outra fonte).
  */
 async function saveCandidates(
-  sb: SupabaseClient, buscaId: string, list: Candidate[], opts: { somenteSemSite: boolean; sistemaId: string | null; origem: string }, count: Counters,
-) {
+  sb: SupabaseClient, buscaId: string, list: Candidate[],
+  opts: { somenteSemSite: boolean; sistemaId: string | null; origem: string; verificarSite?: boolean }, count: Counters,
+): Promise<string[]> {
   const rows: Record<string, unknown>[] = [];
   const seen = new Set<string>();
   for (const c of list) {
@@ -218,7 +242,8 @@ async function saveCandidates(
     const social = c.social ?? (c.site && SOCIAL_RE.test(c.site) ? c.site : null);
     if (site) {
       count.com_site++;
-      if (opts.somenteSemSite) continue;
+      // Rodada automática: o site é conferido depois (quebrado ou fraco ainda é lead; o que funciona é descartado).
+      if (opts.somenteSemSite && !opts.verificarSite) continue;
     }
     const telefone = normalizePhone(c.telefone);
     const whatsapp = normalizePhone(c.whatsapp) ?? (isMobile(telefone) ? telefone : null);
@@ -232,9 +257,11 @@ async function saveCandidates(
       endereco: c.endereco, cidade: c.cidade, uf: c.uf, telefone: telefone ?? whatsapp, whatsapp, email,
       website: site, rede_social: social, tem_site: !!site, google_maps_url: c.mapsUrl,
       avaliacao: c.avaliacao ?? null, total_avaliacoes: c.totalAvaliacoes ?? null,
+      nicho: c.nicho ?? null, operacional: c.operacional ?? null, tem_horario: c.temHorario ?? null,
+      situacao_site: site ? "a_verificar" : social ? "rede_social" : "sem_site",
     });
   }
-  if (!rows.length) return;
+  if (!rows.length) return [];
 
   // Mesmo telefone ou e-mail já na lista (de outra fonte ou busca): não duplica.
   const phones = [...new Set(rows.flatMap((r) => [r.telefone, r.whatsapp]).filter(Boolean) as string[])];
@@ -255,6 +282,7 @@ async function saveCandidates(
   }
   const fresh = rows.filter((r) => ![r.telefone, r.whatsapp, r.email].some((v) => v && known.has(v as string)));
   count.duplicadas += rows.length - fresh.length;
+  const ids: string[] = [];
   for (let i = 0; i < fresh.length; i += 200) {
     const part = fresh.slice(i, i + 200);
     const { data: inserted, error } = await sb.from("prospeccao_empresas")
@@ -262,6 +290,55 @@ async function saveCandidates(
     if (error) throw new Error(error.message);
     count.novas += inserted?.length ?? 0;
     count.duplicadas += part.length - (inserted?.length ?? 0);
+    ids.push(...(inserted ?? []).map((r) => r.id as string));
+  }
+  // Nota de cada empresa nova (pontuacao.ts), com a conferência de franquia e da lista de não contatar.
+  if (ids.length) await rescore(sb, ids);
+  return ids;
+}
+
+/* ---------------------------------- Nota ---------------------------------- */
+
+const foldName = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Recalcula a nota (pontuacao.ts) das empresas: franquia = mesmo nome em outra cidade; telefone ou e-mail na lista de
+ * não contatar descarta. Empresa nova descartada pela nota (fechada, site funcionando) vira "descartada".
+ */
+async function rescore(sb: SupabaseClient, ids: string[]) {
+  const cfg = await loadConfig(sb);
+  const pesos = (cfg.pontuacao_pesos ?? {}) as Record<string, number>;
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).in("id", ids.slice(i, i + 100));
+    const list = (data ?? []) as Empresa[];
+    if (!list.length) continue;
+    const names = [...new Set(list.map((e) => e.nome))];
+    const { data: same } = await sb.from("prospeccao_empresas").select("nome, cidade").in("nome", names).limit(2000);
+    const cities = new Map<string, Set<string>>();
+    for (const r of same ?? []) {
+      const k = foldName(r.nome);
+      if (!cities.has(k)) cities.set(k, new Set());
+      cities.get(k)!.add(foldName(r.cidade ?? ""));
+    }
+    const contacts = [...new Set(list.flatMap((e) => [e.whatsapp, e.telefone, normalizeEmail(e.email)]).filter(Boolean) as string[])];
+    const { data: out } = contacts.length ? await sb.from("prospeccao_optout").select("destino").in("destino", contacts) : { data: [] };
+    const blocked = new Set((out ?? []).map((r) => r.destino as string));
+    for (const e of list) {
+      const franquia = (cities.get(foldName(e.nome))?.size ?? 0) > 1;
+      const sinais: LeadSinais = {
+        situacao_site: e.situacao_site ?? (e.website ? "a_verificar" : e.rede_social ? "rede_social" : "sem_site"),
+        operacional: e.operacional, nao_contatar: [e.whatsapp, e.telefone, normalizeEmail(e.email)].some((v) => v && blocked.has(v)),
+        total_avaliacoes: e.total_avaliacoes, avaliacao: e.avaliacao, ultima_avaliacao_em: e.ultima_avaliacao_em, tem_horario: e.tem_horario,
+        telefone: !!(e.telefone || e.whatsapp), celular: !!e.whatsapp || isMobile(e.telefone), franquia, dor: e.dor,
+      };
+      const r = scoreLead(sinais, pesos);
+      const descartar = !!r.descartar && e.status === "nova";
+      await sb.from("prospeccao_empresas").update({
+        nota: r.nota, faixa: r.faixa, motivos: r.motivos, franquia, nota_em: new Date().toISOString(),
+        ...(descartar ? { status: "descartada" } : {}),
+      }).eq("id", e.id);
+      if (descartar) await logInteraction(sb, e.id, "nota", `Descartada pela nota: ${r.descartar}.`);
+    }
   }
 }
 
@@ -279,12 +356,13 @@ type Place = {
   googleMapsUri?: string;
   businessStatus?: string;
   primaryTypeDisplayName?: { text?: string };
+  regularOpeningHours?: { weekdayDescriptions?: string[] };
 };
 
 const FIELD_MASK = [
   "places.id", "places.displayName", "places.formattedAddress", "places.nationalPhoneNumber", "places.internationalPhoneNumber",
   "places.websiteUri", "places.rating", "places.userRatingCount", "places.googleMapsUri", "places.businessStatus",
-  "places.primaryTypeDisplayName", "nextPageToken",
+  "places.primaryTypeDisplayName", "places.regularOpeningHours", "nextPageToken",
 ].join(",");
 
 async function placesSearch(textQuery: string, pageToken?: string): Promise<{ places: Place[]; next: string | null }> {
@@ -301,10 +379,11 @@ async function placesSearch(textQuery: string, pageToken?: string): Promise<{ pl
   return { places: body.places ?? [], next: body.nextPageToken ?? null };
 }
 
-async function googleCity(termo: string, c: City, pages: number): Promise<Candidate[]> {
+async function googleCity(termo: string, c: City, pages: number, extra: { nicho?: string | null; uso?: { buscas: number } } = {}): Promise<Candidate[]> {
   const out: Candidate[] = [];
   let token: string | undefined;
   for (let page = 0; page < pages; page++) {
+    if (extra.uso) extra.uso.buscas++;
     const { places, next } = await placesSearch(`${termo} em ${c.cidade}${c.uf ? ` ${c.uf}` : ""}`, token);
     for (const p of places) {
       if (!p.id || (p.businessStatus && p.businessStatus !== "OPERATIONAL")) continue;
@@ -314,6 +393,7 @@ async function googleCity(termo: string, c: City, pages: number): Promise<Candid
         telefone: p.nationalPhoneNumber ?? p.internationalPhoneNumber ?? null, email: null,
         site: p.websiteUri ?? null, social: null, mapsUrl: p.googleMapsUri ?? null,
         avaliacao: p.rating ?? null, totalAvaliacoes: p.userRatingCount ?? null,
+        nicho: extra.nicho ?? null, operacional: true, temHorario: !!p.regularOpeningHours?.weekdayDescriptions?.length,
       });
     }
     if (!next) break;
@@ -336,6 +416,9 @@ const OSM_MAX_PER_CITY = 400;
 
 /** Categorias → filtros de etiquetas do OpenStreetMap (manter as chaves iguais a OSM_CATEGORIES no painel). */
 const OSM_CATEGORIES: Record<string, { label: string; filters: string[] }> = {
+  graficas: { label: "Gráficas", filters: ['["craft"="printer"]', '["shop"~"^(copyshop|printing|printer)$"]', '["office"~"^(printing|printer)$"]', '["shop"]["name"~"gr[aá]fica",i]'] },
+  comunicacao_visual: { label: "Comunicação visual", filters: ['["craft"~"^(signmaker|sign_maker)$"]', '["shop"="signs"]', '["shop"]["name"~"comunica[cç][aã]o visual|letreiro|plotagem|adesivos|fachadas",i]', '["craft"]["name"~"comunica[cç][aã]o visual|letreiro|plotagem|adesivos|fachadas",i]'] },
+  oticas: { label: "Óticas", filters: ['["shop"="optician"]', '["shop"]["name"~"[óo]tica",i]'] },
   artes_marciais: { label: "Artes marciais e lutas", filters: ['["sport"~"martial_arts|judo|karate|taekwondo|jiu|bjj|boxing|muay|kickboxing|mma|capoeira|wrestling|kung_fu"]', '["amenity"="dojo"]', '["leisure"="sports_centre"]["name"~"jiu|jitsu|judô|judo|karat|muay|luta|fight|boxe|taekwon|dojo|kung|mma",i]'] },
   academias: { label: "Academias e estúdios", filters: ['["leisure"="fitness_centre"]', '["leisure"="sports_centre"]["sport"~"fitness|yoga|pilates|crossfit"]'] },
   beleza: { label: "Salões, barbearias e estética", filters: ['["shop"~"^(hairdresser|beauty|cosmetics|massage|tattoo)$"]'] },
@@ -406,7 +489,7 @@ async function overpass(query: string): Promise<any[]> {
 const OSM_KIND: Record<string, string> = {
   hairdresser: "Cabeleireiro/barbearia", beauty: "Estética", fitness_centre: "Academia", sports_centre: "Centro esportivo",
   dojo: "Dojo", pet: "Pet shop", veterinary: "Veterinária", restaurant: "Restaurante", fast_food: "Lanchonete", cafe: "Café",
-  bar: "Bar", bakery: "Padaria", supermarket: "Mercado", convenience: "Conveniência", clinic: "Clínica", dentist: "Dentista",
+  bar: "Bar", bakery: "Padaria", supermarket: "Mercado", convenience: "Conveniência", clinic: "Clínica", dentist: "Dentista", optician: "Ótica", copyshop: "Gráfica rápida", printer: "Gráfica", signmaker: "Comunicação visual",
   doctors: "Consultório", guest_house: "Pousada", hotel: "Hotel", hostel: "Hostel", car_repair: "Oficina", clothes: "Loja de roupas",
 };
 
@@ -432,6 +515,7 @@ async function osmCity(c: City, categoria: string | null, nome: string | null): 
       site: t.website ?? t["contact:website"] ?? t.url ?? null,
       social: insta ? (insta.startsWith("http") ? insta : `https://instagram.com/${insta.replace(/^@/, "")}`) : (t["contact:facebook"] ?? t.facebook ?? null),
       mapsUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
+      nicho: categoria, temHorario: !!t.opening_hours,
     });
   }
   return out;
@@ -669,15 +753,22 @@ const unsubscribeUrl = async (envioId: string) => `${SITE_URL}/descadastro?t=${e
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-function emailHtml(text: string, unsubscribe: string, empresa: string): string {
+/** De onde a empresa veio, para o rodapé do e-mail. */
+function whereFound(origem: string | null): string {
+  if (origem?.startsWith("Google")) return "no Google Maps";
+  if (origem === "OpenStreetMap") return "no mapa aberto OpenStreetMap";
+  return "em uma lista pública de empresas";
+}
+
+function emailHtml(text: string, unsubscribe: string, empresa: string, origem: string | null): string {
   const linked = escapeHtml(text).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" style="color:#2563eb">${u}</a>`).replace(/\n/g, "<br>");
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:24px;font-size:15px;line-height:1.55">${linked}</div>
-<p style="max-width:560px;margin:16px auto 0;font-size:12px;color:#64748b;line-height:1.5">Você recebeu esta mensagem porque encontramos ${escapeHtml(empresa)} no Google Maps. Se não quiser receber novos contatos da AMT Sistemas, <a href="${unsubscribe}" style="color:#64748b">clique aqui</a>.</p>
+<p style="max-width:560px;margin:16px auto 0;font-size:12px;color:#64748b;line-height:1.5">Você recebeu esta mensagem porque encontramos ${escapeHtml(empresa)} ${whereFound(origem)}. Se não quiser receber novos contatos da AMT Sistemas, <a href="${unsubscribe}" style="color:#64748b">clique aqui</a>.</p>
 </body></html>`;
 }
 
-async function sendEmail(to: string, subject: string, text: string, opts: { fromName: string; unsubscribe: string | null; empresa: string }) {
+async function sendEmail(to: string, subject: string, text: string, opts: { fromName: string; unsubscribe: string | null; empresa: string; origem?: string | null }) {
   const gmail = gmailConfig();
   if (!gmail) throw new HttpError(503, "E-mail não configurado (segredos GMAIL_USER / GMAIL_APP_PASSWORD).");
   const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gmail.user, pass: gmail.pass } });
@@ -688,7 +779,7 @@ async function sendEmail(to: string, subject: string, text: string, opts: { from
     replyTo: gmail.user,
     subject,
     text: text + footer,
-    html: emailHtml(text, opts.unsubscribe ?? SITE_URL, opts.empresa),
+    html: emailHtml(text, opts.unsubscribe ?? SITE_URL, opts.empresa, opts.origem ?? null),
     headers: opts.unsubscribe ? { "List-Unsubscribe": `<${opts.unsubscribe}>, <mailto:${gmail.user}?subject=SAIR>` } : {},
   });
   return String(info?.messageId ?? "") || null;
@@ -809,8 +900,7 @@ async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "em
   if (!inWindow(cfg)) return "fora do horário";
   const proximo = canal === "whatsapp" ? cfg.proximo_whatsapp_em : cfg.proximo_email_em;
   if (proximo && new Date(proximo).getTime() > Date.now()) return "aguardando intervalo";
-  const limite = canal === "whatsapp" ? cfg.limite_whatsapp_dia : cfg.limite_email_dia;
-  if ((await sentToday(sb, canal)) >= limite) return "limite do dia atingido";
+  if ((await sentToday(sb, canal)) >= limiteDoDia(cfg, canal)) return "limite do dia atingido";
   if (canal === "whatsapp" && !(await whatsappConnected())) return "WhatsApp desconectado";
   if (canal === "email" && !gmailConfig()) return "Gmail não configurado";
 
@@ -831,7 +921,8 @@ async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "em
       await fail("Follow-up só para empresa contatada que não respondeu", "cancelado");
       continue;
     }
-    const destino = canal === "whatsapp" ? e.whatsapp : normalizeEmail(e.email);
+    // WhatsApp: o celular da empresa ou, sem ele, o número da fila (fixo com WhatsApp Business, conferido abaixo).
+    const destino = canal === "whatsapp" ? e.whatsapp ?? item.destino : normalizeEmail(e.email);
     if (!destino) {
       await fail(canal === "whatsapp" ? "Sem WhatsApp" : "Sem e-mail");
       continue;
@@ -851,16 +942,19 @@ async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "em
         const jid = await whatsappJid(destino);
         if (!jid) {
           await fail("Número sem WhatsApp");
-          await sb.from("prospeccao_empresas").update({ whatsapp: null }).eq("id", e.id);
+          if (e.whatsapp) await sb.from("prospeccao_empresas").update({ whatsapp: null }).eq("id", e.id);
           continue;
         }
-        const sent = await sendWhatsapp(destino, msg.text);
+        // Linha fixa do SAIR: o suporte do Dojo reconhece a mensagem e põe a conversa na caixa AMT Sistemas.
+        const text = withOptoutLine(msg.text);
+        const sent = await sendWhatsapp(destino, text);
         await sb.from("prospeccao_envios").update({
-          status: "enviado", destino, mensagem: msg.text, message_id: sent.id, remote_jid: sent.jid ?? jid, enviado_em: now, erro: null,
+          status: "enviado", destino, mensagem: text, message_id: sent.id, remote_jid: sent.jid ?? jid, enviado_em: now, erro: null,
         }).eq("id", item.id);
+        if (!e.whatsapp) await sb.from("prospeccao_empresas").update({ whatsapp: destino }).eq("id", e.id);
         await sb.from("prospeccao_config").update({ proximo_whatsapp_em: later(cfg.intervalo_whatsapp_min) }).eq("id", 1);
       } else {
-        const messageId = await sendEmail(destino, msg.subject, msg.text, { fromName: cfg.remetente_nome, unsubscribe: await unsubscribeUrl(item.id), empresa: e.nome });
+        const messageId = await sendEmail(destino, msg.subject, msg.text, { fromName: cfg.remetente_nome, unsubscribe: await unsubscribeUrl(item.id), empresa: e.nome, origem: e.origem_dados });
         await sb.from("prospeccao_envios").update({
           status: "enviado", destino, assunto: msg.subject, mensagem: msg.text, message_id: messageId, enviado_em: now, erro: null,
         }).eq("id", item.id);
@@ -940,11 +1034,14 @@ async function checkReplies(sb: SupabaseClient): Promise<{ verificadas: number; 
       const res = await evo<any>("POST", `/chat/findMessages/${enc(cfg.instance)}`, { where: { key: { remoteJid: envio.remote_jid } }, page: 1, offset: 20 });
       const records: any[] = res?.messages?.records ?? (Array.isArray(res) ? res : []);
       const sentAt = new Date(envio.enviado_em!).getTime() / 1000;
+      const textOf = (m: any) => (m?.message?.conversation ?? m?.message?.extendedTextMessage?.text ?? null) as string | null;
+      // Saudação/ausência automática do WhatsApp Business da empresa não conta (respostas.ts); o SAIR conta sempre.
       const inbound = records
         .filter((m) => !m?.key?.fromMe && Number(m?.messageTimestamp ?? 0) >= sentAt - 5)
+        .filter((m) => OPTOUT_RE.test(textOf(m) ?? "") || !isAutoReply(textOf(m), Number(m.messageTimestamp) - sentAt))
         .sort((a, b) => Number(a.messageTimestamp) - Number(b.messageTimestamp));
       if (!inbound.length) continue;
-      const texts = inbound.map((m) => m?.message?.conversation ?? m?.message?.extendedTextMessage?.text ?? null).filter(Boolean) as string[];
+      const texts = inbound.map(textOf).filter(Boolean) as string[];
       if (texts.some((t) => OPTOUT_RE.test(t))) {
         await markOptout(sb, empresa as Empresa, "Respondeu SAIR no WhatsApp");
         result.sair++;
@@ -960,14 +1057,317 @@ async function checkReplies(sb: SupabaseClient): Promise<{ verificadas: number; 
 }
 
 async function runCycle(sb: SupabaseClient) {
+  const started = Date.now();
   const cfg = await loadConfig(sb);
   const followups = await scheduleFollowups(sb, cfg);
   const whatsapp = await sendNext(sb, cfg, "whatsapp");
   const email = await sendNext(sb, cfg, "email");
   const respostas = await checkReplies(sb);
-  const resultado = { whatsapp, email, respostas, followups_na_fila: followups, em: new Date().toISOString() };
+  let rodada: unknown = null;
+  try {
+    rodada = await autoRound(sb, cfg, started);
+  } catch (err) {
+    rodada = { erro: (err instanceof Error ? err.message : String(err)).slice(0, 300) };
+    console.error("prospeccao: rodada automática", err instanceof Error ? err.message : err);
+  }
+  const resultado = { whatsapp, email, respostas, followups_na_fila: followups, rodada, em: new Date().toISOString() };
   await sb.from("prospeccao_config").update({ ultima_execucao: resultado.em, ultimo_resultado: resultado }).eq("id", 1);
   return resultado;
+}
+
+/* ---------------------------- Rodada automática ---------------------------- */
+
+/** No máximo uma busca no OpenStreetMap a cada SEARCH_GAP_MIN (os servidores gratuitos vivem lotados). */
+const SEARCH_GAP_MIN = 20;
+/** Só começa a busca se a rodada ainda tem folga (o cron espera a resposta por 120 s). */
+const SEARCH_START_BUDGET_MS = 30_000;
+/** Alvo buscado há mais que isso volta para a rodada (empresas novas no mapa). */
+const RESEARCH_AFTER_DAYS = 60;
+const ENQUEUE_PER_RUN = 30;
+
+/**
+ * Rodada automática (só com rodada_ativa): fila das empresas com mensagem pronta, busca do próximo alvo quando a
+ * reserva está baixa e, com a OpenAI como motor, a análise de uma empresa.
+ */
+async function autoRound(sb: SupabaseClient, cfg: Config, started: number) {
+  if (!cfg.rodada_ativa) return { status: "desligada" };
+  const enfileiradas = await autoEnqueue(sb, cfg);
+  const precisa = (limiteDoDia(cfg, "whatsapp") * (cfg.whatsapp_ativo ? 1 : 0) + limiteDoDia(cfg, "email") * (cfg.email_ativo ? 1 : 0)) * cfg.rodada_reserva_dias;
+  const [{ count: fila }, { count: novas }] = await Promise.all([
+    sb.from("prospeccao_envios").select("id", { count: "exact", head: true }).eq("status", "fila").eq("etapa", 0),
+    sb.from("prospeccao_empresas").select("id", { count: "exact", head: true }).eq("status", "nova").lt("ia_tentativas", IA_MAX_TENTATIVAS),
+  ]);
+  const reserva = (fila ?? 0) + (novas ?? 0);
+  let busca: unknown = null;
+  const espera = cfg.rodada_busca_em ? Date.parse(cfg.rodada_busca_em) + SEARCH_GAP_MIN * 60_000 - Date.now() : 0;
+  if (reserva < precisa && espera <= 0 && Date.now() - started < SEARCH_START_BUDGET_MS) busca = await searchNextTarget(sb, cfg);
+  const sites = Date.now() - started < 70_000 ? await verifySites(sb) : null;
+  const avaliacoes = Date.now() - started < 80_000 ? await readReviews(sb, cfg) : null;
+  const ia = cfg.ia_motor === "openai" && Date.now() - started < 60_000 ? await analyzeNext(sb) : null;
+  const resultado = { enfileiradas, reserva, precisa, busca, sites, avaliacoes, ia, em: new Date().toISOString() };
+  await sb.from("prospeccao_config").update({ rodada_resultado: resultado }).eq("id", 1);
+  return resultado;
+}
+
+/** Põe na fila as empresas novas com mensagem pronta, nos canais ligados que elas têm. */
+async function autoEnqueue(sb: SupabaseClient, cfg: Config): Promise<number> {
+  // Os mais quentes primeiro (nota de pontuacao.ts).
+  const { data } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS)
+    .eq("status", "nova").not("mensagens", "is", null)
+    .order("nota", { ascending: false, nullsFirst: false }).order("created_at").limit(ENQUEUE_PER_RUN);
+  let total = 0;
+  for (const e of (data ?? []) as Empresa[]) total += await queueCompany(sb, cfg, e);
+  return total;
+}
+
+/** Fila de uma empresa (rodada automática): WhatsApp pelo celular ou pelo fixo (conferido no envio) e e-mail. */
+async function queueCompany(sb: SupabaseClient, cfg: Config, e: Empresa): Promise<number> {
+  if (e.status !== "nova" || !e.mensagens) return 0;
+  const canais: Array<["whatsapp" | "email", string | null]> = [];
+  if (cfg.whatsapp_ativo && e.mensagens.whatsapp) canais.push(["whatsapp", e.whatsapp ?? e.telefone]);
+  if (cfg.email_ativo && e.mensagens.email_corpo) canais.push(["email", normalizeEmail(e.email)]);
+  let queued = 0;
+  for (const [canal, destino] of canais) {
+    if (!destino || (await optedOut(sb, canal, destino))) continue;
+    const { data: row } = await sb.from("prospeccao_envios")
+      .upsert({ empresa_id: e.id, canal, etapa: 0, destino }, { onConflict: "empresa_id,canal,etapa", ignoreDuplicates: true })
+      .select("id");
+    queued += row?.length ?? 0;
+  }
+  if (queued) await sb.from("prospeccao_empresas").update({ status: "na_fila" }).eq("id", e.id).eq("status", "nova");
+  return queued;
+}
+
+/** Busca o próximo alvo (cidade × segmento) no OpenStreetMap, só empresas sem site próprio. */
+async function searchNextTarget(sb: SupabaseClient, cfg: Config) {
+  const antes = new Date(Date.now() - RESEARCH_AFTER_DAYS * 86400000).toISOString();
+  const categorias = (cfg.rodada_categorias ?? []).filter((c) => c in OSM_CATEGORIES);
+  if (!categorias.length) return { status: "nenhum segmento na rodada" };
+  const { data: alvo } = await sb.from("prospeccao_alvos").select("id, cidade, uf, categoria")
+    .in("categoria", categorias).or(`buscado_em.is.null,buscado_em.lt.${antes}`)
+    .order("prioridade").order("buscado_em", { ascending: true, nullsFirst: true }).order("tentado_em", { ascending: true, nullsFirst: true })
+    .limit(1).maybeSingle();
+  if (!alvo) return { status: `todos os alvos já buscados nos últimos ${RESEARCH_AFTER_DAYS} dias` };
+  const agora = new Date().toISOString();
+  await Promise.all([
+    sb.from("prospeccao_config").update({ rodada_busca_em: agora }).eq("id", 1),
+    sb.from("prospeccao_alvos").update({ tentado_em: agora }).eq("id", alvo.id),
+  ]);
+  const label = `${OSM_CATEGORIES[alvo.categoria].label} · ${alvo.cidade}/${alvo.uf}`;
+  const { data: busca } = await sb.from("prospeccao_buscas").insert({
+    termo: `[Rodada automática] ${label}`, cidades: [`${alvo.cidade}/${alvo.uf}`], somente_sem_site: true, criado_por: null,
+  }).select("id").single();
+  const count = zeroCount();
+  const uso = { buscas: 0 };
+  try {
+    const city = { cidade: alvo.cidade, uf: alvo.uf };
+    const list = await osmCity(city, alvo.categoria, null);
+    const opts = { somenteSemSite: true, sistemaId: null, verificarSite: true };
+    if (busca) await saveCandidates(sb, busca.id, list, { ...opts, origem: "OpenStreetMap" }, count);
+    // Google Places (com a chave, ligado e abaixo do teto do mês): até 3 páginas de 20 empresas.
+    let google: string | null = null;
+    if (busca && cfg.rodada_google && Deno.env.get("GOOGLE_PLACES_API_KEY")) {
+      const usado = await googleUsage(sb);
+      const sobra = cfg.google_limite_buscas_mes - usado.buscas;
+      if (sobra > 0) {
+        try {
+          const g = await googleCity(GOOGLE_TERMS[alvo.categoria] ?? OSM_CATEGORIES[alvo.categoria].label, city, Math.min(3, sobra), { nicho: alvo.categoria, uso });
+          await saveCandidates(sb, busca.id, g, { ...opts, origem: "Google Maps" }, count);
+        } catch (err) {
+          google = (err instanceof Error ? err.message : String(err)).slice(0, 200);
+        } finally {
+          await addGoogleUsage(sb, uso.buscas, 0);
+        }
+      } else google = "teto do mês do Google atingido";
+    }
+    await sb.from("prospeccao_alvos").update({ buscado_em: new Date().toISOString(), encontradas: count.encontradas, novas: count.novas, erro: google }).eq("id", alvo.id);
+    if (busca) {
+      await sb.from("prospeccao_buscas").update({
+        ...count, status: "concluida", finished_at: new Date().toISOString(), erro: google,
+        google_requisicoes: uso.buscas, custo_estimado_usd: uso.buscas * GOOGLE_USD.busca,
+      }).eq("id", busca.id);
+    }
+    return { alvo: label, ...count, google_buscas: uso.buscas, ...(google ? { google_erro: google } : {}) };
+  } catch (err) {
+    const erro = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    await sb.from("prospeccao_alvos").update({ erro }).eq("id", alvo.id);
+    if (busca) await sb.from("prospeccao_buscas").update({ status: "erro", erro, finished_at: new Date().toISOString() }).eq("id", busca.id);
+    return { alvo: label, erro };
+  }
+}
+
+/** Termo da busca no Google Places por segmento (a cidade entra depois: "gráfica rápida em Maceió AL"). */
+const GOOGLE_TERMS: Record<string, string> = {
+  graficas: "gráfica rápida", comunicacao_visual: "comunicação visual", oticas: "ótica", alimentacao: "restaurante",
+  padarias: "padaria", beleza: "salão de beleza", saude: "clínica", pet: "pet shop", hospedagem: "pousada",
+  automotivo: "oficina mecânica", lojas: "loja de roupas", servicos: "escritório de contabilidade", academias: "academia",
+};
+
+/**
+ * Preço de tabela do Google (dez/2026, faixa inicial): Text Search com telefone/site/avaliações = Enterprise, US$ 35 por
+ * 1.000; Place Details com avaliações = Enterprise + Atmosphere, US$ 25 por 1.000. Cada um tem 1.000 grátis por mês, e
+ * o teto da configuração (900) fica abaixo disso. O custo gravado na busca é o de tabela, antes da cota grátis.
+ */
+const GOOGLE_USD = { busca: 0.035, detalhe: 0.025 };
+
+const monthBR = () => todayBR().slice(0, 7);
+
+async function googleUsage(sb: SupabaseClient): Promise<{ buscas: number; detalhes: number }> {
+  const { data } = await sb.from("prospeccao_google_uso").select("buscas, detalhes").eq("mes", monthBR()).maybeSingle();
+  return { buscas: Number(data?.buscas ?? 0), detalhes: Number(data?.detalhes ?? 0) };
+}
+
+async function addGoogleUsage(sb: SupabaseClient, buscas: number, detalhes: number) {
+  if (!buscas && !detalhes) return;
+  const atual = await googleUsage(sb);
+  await sb.from("prospeccao_google_uso").upsert({
+    mes: monthBR(), buscas: atual.buscas + buscas, detalhes: atual.detalhes + detalhes, updated_at: new Date().toISOString(),
+  }, { onConflict: "mes" });
+}
+
+const SITES_PER_RUN = 8;
+
+/** Confere os sites "a verificar" (só a página inicial, site.ts) e recalcula a nota: site funcionando é descartado. */
+async function verifySites(sb: SupabaseClient) {
+  const { data } = await sb.from("prospeccao_empresas").select("id, website").eq("status", "nova").eq("situacao_site", "a_verificar")
+    .order("created_at").limit(SITES_PER_RUN);
+  const list = (data ?? []) as Array<{ id: string; website: string | null }>;
+  if (!list.length) return null;
+  const result = await Promise.all(list.map(async (e) => ({ id: e.id, situacao: await checkSite(e.website, 6000) })));
+  for (const r of result) await sb.from("prospeccao_empresas").update({ situacao_site: r.situacao }).eq("id", r.id);
+  await rescore(sb, result.map((r) => r.id));
+  const out: Record<string, number> = {};
+  for (const r of result) out[r.situacao] = (out[r.situacao] ?? 0) + 1;
+  return out;
+}
+
+const REVIEWS_PER_RUN = 2;
+
+/**
+ * Segunda etapa, só para quem veio do Google com nota >= 40 (as avaliações encarecem a chamada): data da última
+ * avaliação e o rótulo da dor mais citada (pontuacao.ts). Nunca guarda o texto nem quem avaliou.
+ */
+async function readReviews(sb: SupabaseClient, cfg: Config) {
+  const key = Deno.env.get("GOOGLE_PLACES_API_KEY") ?? "";
+  if (!key || !cfg.rodada_google) return null;
+  const usado = await googleUsage(sb);
+  const sobra = Math.min(REVIEWS_PER_RUN, cfg.google_limite_detalhes_mes - usado.detalhes);
+  if (sobra <= 0) return null;
+  const { data } = await sb.from("prospeccao_empresas").select("id, google_place_id").eq("status", "nova").like("origem_dados", "Google%")
+    .gte("nota", 40).is("avaliacoes_lidas_em", null).order("nota", { ascending: false }).limit(sobra);
+  const list = (data ?? []) as Array<{ id: string; google_place_id: string | null }>;
+  if (!list.length) return null;
+  let feitas = 0;
+  for (const e of list) {
+    if (!e.google_place_id || e.google_place_id.includes(":")) continue;
+    feitas++;
+    try {
+      const res = await fetch(`https://places.googleapis.com/v1/places/${enc(e.google_place_id)}?languageCode=pt-BR`, {
+        headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": "reviews" }, signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const body = (await res.json().catch(() => ({}))) as { reviews?: Array<{ rating?: number; publishTime?: string; text?: { text?: string } }> };
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const reviews = body.reviews ?? [];
+      const ultima = reviews.map((r) => r.publishTime).filter(Boolean).sort().at(-1) ?? null;
+      const dor = dorDasAvaliacoes(reviews.map((r) => ({ texto: r.text?.text ?? null, nota: r.rating ?? null })));
+      await sb.from("prospeccao_empresas").update({ ultima_avaliacao_em: ultima, dor, avaliacoes_lidas_em: new Date().toISOString() }).eq("id", e.id);
+    } catch (err) {
+      console.error("prospeccao: avaliações do Google", err instanceof Error ? err.message : err);
+      await sb.from("prospeccao_empresas").update({ avaliacoes_lidas_em: new Date().toISOString() }).eq("id", e.id);
+    }
+  }
+  await addGoogleUsage(sb, 0, feitas);
+  await rescore(sb, list.map((e) => e.id));
+  return { lidas: feitas };
+}
+
+/* -------------------------------- IA local -------------------------------- */
+
+/** Uma empresa pedida pela IA local volta a ficar livre depois disso (PC desligado no meio, por exemplo). */
+const IA_CLAIM_MIN = 30;
+const IA_MAX_TENTATIVAS = 3;
+
+/** Empresas novas ainda sem mensagem, na ordem de chegada (Alagoas entra primeiro na rodada). */
+function pendingForAi(sb: SupabaseClient, limit: number) {
+  const livre = new Date(Date.now() - IA_CLAIM_MIN * 60_000).toISOString();
+  // Os mais quentes primeiro; site ainda não conferido espera (pode ser descartado).
+  return sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS)
+    .eq("status", "nova").is("mensagens", null).lt("ia_tentativas", IA_MAX_TENTATIVAS)
+    .or(`ia_pedido_em.is.null,ia_pedido_em.lt.${livre}`)
+    .or("situacao_site.is.null,situacao_site.neq.a_verificar")
+    .order("nota", { ascending: false, nullsFirst: false }).order("created_at").limit(limit);
+}
+
+/** OpenAI como motor: analisa uma empresa por rodada. */
+async function analyzeNext(sb: SupabaseClient) {
+  const { data } = await pendingForAi(sb, 1);
+  const e = (data ?? [])[0] as Empresa | undefined;
+  if (!e) return { status: "nada para analisar" };
+  try {
+    const r = await analyzeCompany(sb, e.id, null);
+    return { empresa: e.nome, oportunidade: r.oportunidade };
+  } catch (err) {
+    const erro = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    await sb.from("prospeccao_empresas").update({ ia_tentativas: (await iaAttempts(sb, e.id)) + 1, ia_erro: erro }).eq("id", e.id);
+    return { empresa: e.nome, erro };
+  }
+}
+
+async function iaAttempts(sb: SupabaseClient, id: string): Promise<number> {
+  const { data } = await sb.from("prospeccao_empresas").select("ia_tentativas").eq("id", id).maybeSingle();
+  return Number(data?.ia_tentativas ?? 0);
+}
+
+/**
+ * IA local (PC do dono): reserva até `limite` empresas e devolve o prompt de cada uma (o mesmo da OpenAI). O PC escreve
+ * e devolve por "ia_salvar". Só dados públicos da empresa vão para o PC (nome, segmento, cidade, fatos verificados).
+ */
+async function iaPending(sb: SupabaseClient, body: Record<string, unknown>) {
+  const cfg = await loadConfig(sb);
+  const agora = new Date().toISOString();
+  await sb.from("prospeccao_config").update({ ia_local_visto_em: agora }).eq("id", 1);
+  if (cfg.ia_motor !== "local") return { empresas: [], motivo: "O motor das mensagens é a OpenAI (prospeccao_config.ia_motor)." };
+  const limite = Math.min(5, Math.max(1, Number(body.limite) || 1));
+  const { data } = await pendingForAi(sb, limite);
+  const out: Array<{ id: string; nome: string; system: string; user: string }> = [];
+  const livre = new Date(Date.now() - IA_CLAIM_MIN * 60_000).toISOString();
+  for (const e of (data ?? []) as Empresa[]) {
+    // Reserva: duas execuções do PC ao mesmo tempo não pegam a mesma empresa.
+    const { data: claimed } = await sb.from("prospeccao_empresas").update({ ia_pedido_em: agora })
+      .eq("id", e.id).or(`ia_pedido_em.is.null,ia_pedido_em.lt.${livre}`).select("id");
+    if (!claimed?.length) continue;
+    const facts = await collectFacts(sb, e);
+    out.push({ id: e.id, nome: e.nome, ...buildPrompt(facts, cfg.remetente_nome || "AMT Sistemas & Soluções", "local") });
+  }
+  return { empresas: out };
+}
+
+/** Resposta da IA local: grava a análise e, com a rodada ligada, já põe a empresa na fila. */
+async function iaSave(sb: SupabaseClient, body: Record<string, unknown>) {
+  const id = String(body.id ?? "");
+  if (!UUID_RE.test(id)) throw new HttpError(400, "Empresa inválida.");
+  const { data } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).eq("id", id).maybeSingle();
+  if (!data) throw new HttpError(404, "Empresa não encontrada.");
+  const e = data as Empresa;
+  const modelo = `local:${str(body.modelo, 80) || "llama.cpp"}`;
+  const falha = async (erro: string) => {
+    await sb.from("prospeccao_empresas").update({ ia_tentativas: (await iaAttempts(sb, id)) + 1, ia_erro: erro.slice(0, 300), ia_pedido_em: null }).eq("id", id);
+    return { ok: false, erro };
+  };
+  if (body.erro) return await falha(`IA local: ${str(body.erro, 250)}`);
+  let parsed;
+  try {
+    parsed = parseResult(String(body.texto ?? ""));
+  } catch (err) {
+    return await falha(err instanceof Error ? err.message : String(err));
+  }
+  const recusa = checkLocalMessages(parsed.messages, e.nome);
+  if (recusa) return await falha(`Recusada na conferência: ${recusa}`);
+  const facts = await collectFacts(sb, e);
+  const saved = await saveAnalysis(sb, e, facts.verificados, { ...parsed, model: modelo }, null);
+  const cfg = await loadConfig(sb);
+  const fila = cfg.rodada_ativa ? await queueCompany(sb, cfg, { ...e, mensagens: parsed.messages }) : 0;
+  return { ok: true, oportunidade: saved.oportunidade, na_fila: fila };
 }
 
 /* ----------------------------- Inteligência ----------------------------- */
@@ -985,6 +1385,8 @@ async function collectFacts(sb: SupabaseClient, e: Empresa) {
     const kind = /instagram/i.test(e.rede_social) ? "Instagram" : /facebook|fb\.com/i.test(e.rede_social) ? "Facebook" : /linktr/i.test(e.rede_social) ? "Linktree" : "rede social/link";
     verificados.push(`Link principal da empresa na fonte é ${kind} (${e.rede_social}), não um site próprio.`);
   }
+  if (e.motivos?.length) verificados.push(`Sinais levantados: ${e.motivos.join(" · ")}.`);
+  if (e.dor) verificados.push(`Nas avaliações do Google, clientes reclamam de ${e.dor} (resumo, sem o texto).`);
   if (e.website) verificados.push(...(await inspectSite(e.website)));
   else if (e.origem_dados?.startsWith("Google")) verificados.push("O Google Maps não mostra site próprio para a empresa.");
   else if (e.origem_dados === "OpenStreetMap") verificados.push("O OpenStreetMap não tem site cadastrado para a empresa (pode existir sem estar no mapa).");
@@ -1009,12 +1411,20 @@ async function analyzeCompany(sb: SupabaseClient, id: string, userId: string | n
   } catch (err) {
     throw new HttpError(502, err instanceof Error ? err.message : String(err));
   }
-  const analise = { ...result.analysis, fatos_verificados: facts.verificados, modelo: result.model, gerado_em: new Date().toISOString() };
+  return await saveAnalysis(sb, e, facts.verificados, result, userId);
+}
+
+/** Grava a análise e as mensagens (OpenAI ou IA local) e registra no histórico. */
+async function saveAnalysis(
+  sb: SupabaseClient, e: Empresa, verificados: string[], result: { analysis: Analysis; messages: Messages; model: string }, userId: string | null,
+) {
+  const analise = { ...result.analysis, fatos_verificados: verificados, modelo: result.model, gerado_em: new Date().toISOString() };
   const { error } = await sb.from("prospeccao_empresas").update({
     analise, mensagens: result.messages, oportunidade: result.analysis.classificacao, analisado_em: analise.gerado_em, mensagens_editadas_em: null,
-  }).eq("id", id);
+    ia_pedido_em: null, ia_erro: null,
+  }).eq("id", e.id);
   if (error) throw new Error(error.message);
-  await logInteraction(sb, id, "analise", `Análise ${e.mensagens ? "regenerada" : "gerada"}: oportunidade ${result.analysis.classificacao}, confiança ${result.analysis.confianca}. ${result.analysis.oportunidades.map((o) => o.servico).filter(Boolean).join(" + ")}`.trim(), null, userId);
+  await logInteraction(sb, e.id, "analise", `Análise ${e.mensagens ? "regenerada" : "gerada"} (${result.model}): oportunidade ${result.analysis.classificacao}, confiança ${result.analysis.confianca}. ${result.analysis.oportunidades.map((o) => o.servico).filter(Boolean).join(" + ")}`.trim(), null, userId);
   return { analise, mensagens: result.messages, oportunidade: result.analysis.classificacao };
 }
 
@@ -1075,12 +1485,12 @@ async function saveMessages(sb: SupabaseClient, userId: string, body: Record<str
   const mensagens: Messages = {
     email_assunto: str(m.email_assunto, 120),
     email_corpo: str(m.email_corpo, 4000),
-    whatsapp: str(m.whatsapp, 1500),
-    followup_48h: str(m.followup_48h, 1000),
-    followup_5d: str(m.followup_5d, 1000),
+    // A linha do SAIR é sempre a fixa (o suporte do Dojo reconhece a conversa por ela).
+    whatsapp: withOptoutLine(str(m.whatsapp, 1500)),
+    followup_48h: withOptoutLine(str(m.followup_48h, 1000)),
+    followup_5d: withOptoutLine(str(m.followup_5d, 1000)),
   };
   if (!mensagens.whatsapp && !mensagens.email_corpo) throw new HttpError(400, "As mensagens estão vazias.");
-  if (mensagens.whatsapp && !/\bSAIR\b/.test(mensagens.whatsapp)) throw new HttpError(400, "Mantenha no WhatsApp a opção de responder SAIR para não receber contato.");
   const { error } = await sb.from("prospeccao_empresas").update({ mensagens, mensagens_editadas_em: new Date().toISOString() }).eq("id", id);
   if (error) throw new Error(error.message);
   await logInteraction(sb, id, "mensagens_editadas", "Mensagens editadas no painel.", null, userId);
@@ -1106,6 +1516,7 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
         instancia: evolution?.instance ?? null,
         enviados_hoje: { whatsapp: await sentToday(sb, "whatsapp"), email: await sentToday(sb, "email") },
         dentro_do_horario: inWindow(await loadConfig(sb)),
+        ...(await roundStatus(sb)),
       };
     }
     case "buscar":
@@ -1163,6 +1574,27 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
   }
 }
 
+/** Situação da rodada automática para o painel. */
+async function roundStatus(sb: SupabaseClient) {
+  const cfg = await loadConfig(sb);
+  const [{ count: alvos }, { count: buscados }, { count: ia_pendentes }, { count: na_fila }] = await Promise.all([
+    sb.from("prospeccao_alvos").select("id", { count: "exact", head: true }).in("categoria", cfg.rodada_categorias ?? []),
+    sb.from("prospeccao_alvos").select("id", { count: "exact", head: true }).in("categoria", cfg.rodada_categorias ?? []).not("buscado_em", "is", null),
+    sb.from("prospeccao_empresas").select("id", { count: "exact", head: true }).eq("status", "nova").is("mensagens", null).lt("ia_tentativas", IA_MAX_TENTATIVAS),
+    sb.from("prospeccao_envios").select("id", { count: "exact", head: true }).eq("status", "fila"),
+  ]);
+  const faixa = async (f: string) =>
+    (await sb.from("prospeccao_empresas").select("id", { count: "exact", head: true }).in("status", ["nova", "na_fila"]).eq("faixa", f)).count ?? 0;
+  const [quente, morno, frio, google] = await Promise.all([faixa("quente"), faixa("morno"), faixa("frio"), googleUsage(sb)]);
+  return {
+    faixas: { quente, morno, frio },
+    google_mes: { ...google, limite_buscas: cfg.google_limite_buscas_mes, limite_detalhes: cfg.google_limite_detalhes_mes },
+    limite_hoje: { whatsapp: limiteDoDia(cfg, "whatsapp"), email: limiteDoDia(cfg, "email") },
+    rodada: { alvos: alvos ?? 0, buscados: buscados ?? 0, ia_pendentes: ia_pendentes ?? 0, na_fila: na_fila ?? 0 },
+    ia_local_visto_em: cfg.ia_local_visto_em,
+  };
+}
+
 /** Link de descadastro dos e-mails (público). */
 async function unsubscribe(sb: SupabaseClient, token: string) {
   if (token === "teste") return { ok: true, teste: true };
@@ -1190,6 +1622,15 @@ Deno.serve(async (req: Request) => {
       // Uso interno (pg_net, com o segredo do Vault): análise de uma empresa, para testes e reprocessamento.
       if (internalBody.action === "analisar") return json(await analyzeCompany(sb, String(internalBody.id ?? ""), null));
       return json(await runCycle(sb));
+    }
+    // IA local do PC do dono (ferramentas/ia-local): pede empresas e devolve as mensagens.
+    const iaLocal = req.headers.get("x-ia-local-secret") ?? "";
+    if (iaLocal) {
+      if (!safeEqual(iaLocal, Deno.env.get("PROSPECCAO_IA_SECRET") ?? "")) return json({ error: "Não autorizado." }, 401);
+      const iaBody = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      if (iaBody.action === "ia_pendentes") return json(await iaPending(sb, iaBody));
+      if (iaBody.action === "ia_salvar") return json(await iaSave(sb, iaBody));
+      return json({ error: "Ação inválida." }, 400);
     }
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     if (body.action === "sair") return json(await unsubscribe(sb, str(body.token, 120)), 200, headers);

@@ -117,7 +117,7 @@ type AcademySummary = {
  * Caixas (mesmas regras de inBox em support-inbox/index.ts): de onde a conversa veio e em que pé está.
  * Chamados são os do Dojo Manager (não são conversas de WhatsApp).
  */
-type Box = "todas" | "anuncios" | "leads" | "prospeccao" | "clientes" | "chamados" | "viva_rota" | "outros";
+type Box = "todas" | "anuncios" | "leads" | "prospeccao" | "clientes" | "chamados" | "viva_rota" | "amt_sistemas" | "outros";
 const BOX_TABS: Array<{ key: Box; label: string; hint: string }> = [
   { key: "todas", label: "Todas", hint: "Todas as conversas dos dois números e os chamados." },
   { key: "anuncios", label: "Anúncios", hint: "Chegaram pelo botão de WhatsApp dos anúncios (número do suporte) e ainda não são academia." },
@@ -126,11 +126,14 @@ const BOX_TABS: Array<{ key: Box; label: string; hint: string }> = [
   { key: "clientes", label: "Clientes", hint: "Conversas ligadas a uma academia do Dojo Manager." },
   { key: "chamados", label: "Chamados", hint: "Chamados abertos pelas academias no Dojo Manager." },
   { key: "viva_rota", label: "Viva Rota", hint: "App Viva Rota dos Milagres: comerciantes, código de login e avisos do app. Entra sozinha quando a conversa cita o Viva Rota; marque ou desmarque pela etiqueta “Viva Rota”." },
+  { key: "amt_sistemas", label: "AMT Sistemas", hint: "Prospecção de sites e sistemas (Prospecção do Control Center) pelo número do suporte: a mensagem enviada e as respostas das empresas. O assistente só agradece e chama a equipe; quem responde vira lead." },
   { key: "outros", label: "Outros", hint: "Contatos antigos do número do suporte, sem origem e sem academia (OptiOne, fornecedores…)." },
 ];
 type Filter = "todas" | "nao_lidas" | "respondeu" | "retorno" | "arquivadas";
-const FILTERS: Array<{ key: Filter; label: string; only?: Box }> = [
-  { key: "respondeu", label: "Responderam", only: "prospeccao" },
+/** Caixas de prospecção: abrem em "Responderam" e mostram quantos responderam. */
+const PROSPECT_BOXES: Box[] = ["prospeccao", "amt_sistemas"];
+const FILTERS: Array<{ key: Filter; label: string; only?: Box[] }> = [
+  { key: "respondeu", label: "Responderam", only: PROSPECT_BOXES },
   { key: "todas", label: "Todas" },
   { key: "nao_lidas", label: "Não lidas" },
   { key: "retorno", label: "Retorno" },
@@ -157,7 +160,9 @@ function originBadge(c: Pick<Chat, "lead_origin" | "lead_origin_detail">) {
 }
 /** "Viva Rota" põe a conversa na caixa Viva Rota (VIVA_ROTA_TAG em support-inbox/viva-rota.ts). */
 const VIVA_ROTA_TAG = "Viva Rota";
-const CHAT_TAGS = ["Site", "Dúvida", "Erro", "Financeiro", "Implantação", "Comercial", "Urgente", VIVA_ROTA_TAG];
+/** "AMT Sistemas" põe a conversa na caixa AMT Sistemas (AMT_SISTEMAS_TAG em support-inbox/amt-sistemas.ts). */
+const AMT_SISTEMAS_TAG = "AMT Sistemas";
+const CHAT_TAGS = ["Site", "Dúvida", "Erro", "Financeiro", "Implantação", "Comercial", "Urgente", VIVA_ROTA_TAG, AMT_SISTEMAS_TAG];
 const GROUP_LABEL: Record<string, { label: string; className: string }> = {
   pagante: { label: "Pagante", className: "bg-emerald-50 text-emerald-700" },
   liberado: { label: "Liberado", className: "bg-sky-50 text-sky-700" },
@@ -255,7 +260,7 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
   const chooseBox = (next: Box) => {
     setBox(next);
     // Na prospecção, o que importa é quem respondeu.
-    setFilter(next === "prospeccao" ? "respondeu" : "todas");
+    setFilter(PROSPECT_BOXES.includes(next) ? "respondeu" : "todas");
   };
   const boxBadge = (key: Box) =>
     key === "chamados" ? counts?.tickets_unread ?? 0 : counts?.boxes[key]?.unread ?? 0;
@@ -323,8 +328,8 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
             >
               <span className="block text-sm font-semibold">{b.label}</span>
               <span className={`block text-[11px] ${active ? "text-blue-100" : "text-slate-500"}`}>
-                {b.key === "prospeccao" && counts?.boxes.prospeccao
-                  ? `${counts.boxes.prospeccao.replied ?? 0} responderam`
+                {PROSPECT_BOXES.includes(b.key) && counts?.boxes[b.key]
+                  ? `${counts.boxes[b.key].replied ?? 0} responderam`
                   : total !== null
                     ? `${total} conversa(s)`
                     : "Dojo Manager"}
@@ -348,7 +353,7 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
             </label>
             <p className="text-[11px] leading-snug text-slate-500">{boxHint}</p>
             <div className="-mx-1 flex gap-1 overflow-x-auto px-1">
-              {FILTERS.filter((f) => !f.only || f.only === box).map((f) => (
+              {FILTERS.filter((f) => !f.only || f.only.includes(box)).map((f) => (
                 <button
                   key={f.key}
                   type="button"
@@ -407,7 +412,7 @@ export function SupportWhatsAppWorkspace({ selected, onSelect }: { selected: str
                           return b ? <span className={`rounded px-1.5 text-[10px] font-medium ${b.className}`}>{b.label}</span> : null;
                         })()}
                         {c.tags.map((t) => (
-                          <span key={t} className={`rounded px-1.5 text-[10px] ${t === VIVA_ROTA_TAG ? "bg-orange-100 font-medium text-orange-800" : "bg-slate-100 text-slate-600"}`}>{t}</span>
+                          <span key={t} className={`rounded px-1.5 text-[10px] ${t === VIVA_ROTA_TAG ? "bg-orange-100 font-medium text-orange-800" : t === AMT_SISTEMAS_TAG ? "bg-blue-100 font-medium text-blue-800" : "bg-slate-100 text-slate-600"}`}>{t}</span>
                         ))}
                         {c.follow_up_at ? (
                           <span className={`rounded px-1.5 text-[10px] ${c.follow_up_at <= todayISO() ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}>Retorno {formatBR(c.follow_up_at)}</span>
