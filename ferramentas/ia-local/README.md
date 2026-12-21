@@ -43,3 +43,5 @@ Remover: `schtasks /delete /tn "AMT IA local (prospeccao)" /f`.
   `supabase/functions/prospeccao/ia.ts`): este programa não muda texto nenhum.
 - Só dados públicos da empresa chegam ao PC (nome, segmento, cidade e os fatos verificados).
 - Quem escolhe entre a IA local e a OpenAI é `prospeccao_config.ia_motor` (Configurações › Rodada automática).
+- A nuvem confere cada resposta (`checkLocalMessages`). Na 2ª recusa na mesma empresa, a mensagem sai do texto pronto
+  do segmento (`mensagensProntas`: nome, cidade e oferta do ramo), para a fila não travar.

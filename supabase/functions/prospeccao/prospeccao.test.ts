@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
 import { limiteDoDia } from "./aquecimento.ts";
-import { checkLocalMessages, ofertaDoSegmento, parseResult, PROSPECT_OPTOUT_LINE, withOptoutLine } from "./ia.ts";
+import { checkLocalMessages, mensagensProntas, ofertaDoSegmento, parseResult, PROSPECT_OPTOUT_LINE, withOptoutLine } from "./ia.ts";
 import { isAutoReply } from "./respostas.ts";
 
 const cfg = { limite_whatsapp_dia: 10, limite_email_dia: 20, aquecimento_inicio: "2026-12-22" };
@@ -70,4 +70,14 @@ Deno.test("oferta do segmento: ótica não recebe cardápio", () => {
 Deno.test("IA local: mensagem que repete o contato da empresa é recusada", () => {
   const m = { whatsapp: "Olá, equipe da Ótica Lucena! Fui encontrado em Maceió/AL sem site próprio e sem WhatsApp celular.", email_corpo: "Ótica Lucena", followup_48h: "", followup_5d: "" } as any;
   assert(checkLocalMessages(m, "Ótica Lucena", "optician")?.startsWith("a mensagem repete dado interno"));
+});
+
+Deno.test("texto pronto do segmento: nome, cidade, oferta do ramo e linha do SAIR, e passa na conferência", () => {
+  const { messages: m } = mensagensProntas({ nome: "Ótica Lucena", cidade: "Maceió", uf: "AL", categoria: "optician" }, "André, AMT Sistemas");
+  assert(m.whatsapp.startsWith("Olá, equipe da Ótica Lucena!"));
+  assert(m.whatsapp.includes("Maceió/AL") && m.whatsapp.includes("exame de vista"));
+  assert(m.whatsapp.endsWith(PROSPECT_OPTOUT_LINE));
+  assert(m.email_corpo.includes("André, AMT Sistemas\namtsistemas.com.br"));
+  assertEquals(checkLocalMessages(m, "Ótica Lucena", "optician"), null);
+  assertEquals(mensagensProntas({ nome: "Restaurante e Pizzaria Sabor Nordestino do Litoral", cidade: null, uf: null, categoria: "Restaurante" }, "A").messages.email_assunto, "Um site próprio para a sua empresa");
 });

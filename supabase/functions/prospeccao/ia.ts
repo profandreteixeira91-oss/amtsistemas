@@ -311,6 +311,49 @@ export function ofertaDoSegmento(categoria: string | null, nome = ""): string {
   return "site com os serviços da empresa e contato direto pelo WhatsApp";
 }
 
+/**
+ * Texto pronto do segmento (decisão do dono, 21/12/2026): quando a IA local erra duas vezes na mesma empresa, a
+ * mensagem sai deste modelo, com o nome, a cidade e a oferta certa do ramo (`ofertaDoSegmento`). Não afirma nada além
+ * do que a busca verificou (empresa sem site próprio).
+ */
+export function mensagensProntas(
+  e: { nome: string; cidade: string | null; uf: string | null; categoria: string | null },
+  assinatura: string,
+): { analysis: Analysis; messages: Messages } {
+  const oferta = ofertaDoSegmento(e.categoria, e.nome);
+  const onde = e.cidade ? ` em ${e.cidade}${e.uf ? `/${e.uf}` : ""}` : "";
+  const assunto = `Um site próprio para a ${e.nome}`;
+  const messages: Messages = {
+    email_assunto: assunto.length <= 60 ? assunto : "Um site próprio para a sua empresa",
+    email_corpo: [
+      `Olá, equipe da ${e.nome},`,
+      "Sou da AMT Sistemas & Soluções, que desenvolve sites, sistemas e automações sob medida para pequenas empresas.",
+      `Encontrei a ${e.nome}${onde} e vi que vocês ainda não têm um site próprio. Hoje boa parte das pessoas pesquisa no Google antes de ligar ou visitar, e um site ajuda a ser encontrado e passa mais confiança.`,
+      `Para vocês, pensamos em um ${oferta}, feito sob medida e fácil de atualizar.`,
+      "Podemos conversar 15 minutos esta semana para eu mostrar como ficaria?",
+      `${assinatura}\namtsistemas.com.br`,
+    ].join("\n\n"),
+    whatsapp: withOptoutLine(
+      `Olá, equipe da ${e.nome}! Aqui é da AMT Sistemas & Soluções, que desenvolve sites e sistemas sob medida para pequenas empresas. ` +
+        `Encontrei a ${e.nome}${onde} e não achei um site próprio de vocês. Podemos montar um ${oferta}, do jeito do negócio de vocês. ` +
+        "Posso mandar uma ideia de como ficaria?",
+    ),
+    followup_48h: withOptoutLine(`Olá, equipe da ${e.nome}! Passando para saber se viram minha mensagem. Se quiserem, mando um exemplo de ${oferta} para vocês verem como ficaria.`),
+    followup_5d: withOptoutLine(`Olá, equipe da ${e.nome}! Último contato por aqui, para não incomodar. Se um dia pensarem em ter um site ou automatizar o atendimento, é só chamar. ${assinatura}`),
+  };
+  const analysis: Analysis = {
+    segmento: e.categoria ?? "Pequena empresa",
+    porte_estimado: "não informado",
+    presenca_digital: "Sem site próprio encontrado",
+    oportunidades_presumidas: [],
+    oportunidades: [{ titulo: "Site próprio", servico: oferta, problema: "Sem site próprio", motivo: "A busca não encontrou site próprio", argumento: "" }],
+    classificacao: "media",
+    confianca: "media",
+    justificativa: "Texto pronto do segmento: a IA local errou duas vezes nesta empresa.",
+  };
+  return { analysis, messages };
+}
+
 export function buildPrompt(facts: Facts, assinatura: string, modo: "completo" | "local" = "completo"): { system: string; user: string } {
   const system = (modo === "local" ? LOCAL_SYSTEM_PROMPT : SYSTEM_PROMPT).replaceAll("{assinatura}", assinatura);
   const user = `Analise esta empresa e gere as mensagens.\n\nDADOS DA EMPRESA (fonte: ${facts.origem ?? "não informada"}):\n${JSON.stringify({

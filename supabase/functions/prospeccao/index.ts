@@ -5,7 +5,7 @@ import { limiteDoDia, todayBR } from "./aquecimento.ts";
 import { isAutoReply } from "./respostas.ts";
 import { dorDasAvaliacoes, scoreLead, type LeadSinais, type SituacaoSite } from "./pontuacao.ts";
 import { checkSite, SOCIAL_RE } from "./site.ts";
-import { aiKeyStatus, analyze, buildPrompt, checkLocalMessages, inspectSite, parseResult, withOptoutLine, type Analysis, type Messages } from "./ia.ts";
+import { aiKeyStatus, analyze, buildPrompt, checkLocalMessages, inspectSite, mensagensProntas, parseResult, withOptoutLine, type Analysis, type Messages } from "./ia.ts";
 
 // Prospecção ativa do Control Center (/admin › Prospecção).
 //
@@ -1311,6 +1311,8 @@ async function readReviews(sb: SupabaseClient, cfg: Config) {
 /** Uma empresa pedida pela IA local volta a ficar livre depois disso (PC desligado no meio, por exemplo). */
 const IA_CLAIM_MIN = 30;
 const IA_MAX_TENTATIVAS = 3;
+/** Na 2ª falha da IA local na mesma empresa, a mensagem sai do texto pronto do segmento. */
+const IA_TEXTO_PRONTO_APOS = 2;
 
 /** Empresas novas ainda sem mensagem, na ordem de chegada (Alagoas entra primeiro na rodada). */
 function pendingForAi(sb: SupabaseClient, limit: number) {
@@ -1400,7 +1402,18 @@ async function iaSave(sb: SupabaseClient, body: Record<string, unknown>) {
   const e = data as Empresa;
   const modelo = `local:${str(body.modelo, 80) || "llama.cpp"}`;
   const falha = async (erro: string) => {
-    await sb.from("prospeccao_empresas").update({ ia_tentativas: (await iaAttempts(sb, id)) + 1, ia_erro: erro.slice(0, 300), ia_pedido_em: null }).eq("id", id);
+    const tentativas = (await iaAttempts(sb, id)) + 1;
+    // Segunda falha na mesma empresa: sai o texto pronto do segmento (nome, cidade e oferta do ramo), sem travar a fila.
+    if (tentativas >= IA_TEXTO_PRONTO_APOS) {
+      const cfg = await loadConfig(sb);
+      const pronto = mensagensProntas(e, cfg.remetente_nome || "AMT Sistemas & Soluções");
+      const facts = await collectFacts(sb, e);
+      await saveAnalysis(sb, e, facts.verificados, { ...pronto, model: "texto pronto do segmento" }, null);
+      await sb.from("prospeccao_empresas").update({ ia_tentativas: tentativas, ia_erro: `Texto pronto (IA: ${erro.slice(0, 250)})` }).eq("id", id);
+      const fila = cfg.rodada_ativa ? await queueCompany(sb, cfg, { ...e, mensagens: pronto.messages }) : 0;
+      return { ok: true, texto_pronto: true, erro, na_fila: fila };
+    }
+    await sb.from("prospeccao_empresas").update({ ia_tentativas: tentativas, ia_erro: erro.slice(0, 300), ia_pedido_em: null }).eq("id", id);
     return { ok: false, erro };
   };
   if (body.erro) return await falha(`IA local: ${str(body.erro, 250)}`);
