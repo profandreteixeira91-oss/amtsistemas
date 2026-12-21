@@ -469,7 +469,12 @@ async function overpass(query: string): Promise<any[]> {
           signal: AbortSignal.timeout(45_000),
         });
         if (res.ok) {
-          const data = (await res.json().catch(() => null)) as { elements?: any[] } | null;
+          const data = (await res.json().catch(() => null)) as { elements?: any[]; remark?: string } | null;
+          // Servidor que estoura tempo ou memória responde 200 com a lista vazia e o erro em "remark": não é "nenhuma empresa".
+          if (data && !(data.elements?.length) && /error|timed out|timeout|out of memory|runtime/i.test(data.remark ?? "")) {
+            last = `OpenStreetMap não completou a busca (${String(data.remark).slice(0, 80)}).`;
+            continue;
+          }
           if (data) return data.elements ?? [];
           last = "OpenStreetMap devolveu uma resposta inválida.";
           continue;
