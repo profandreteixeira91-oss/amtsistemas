@@ -984,6 +984,11 @@ async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "em
       return `${ETAPA_LABEL[etapa].toLowerCase()} enviado para ${e.nome}`;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      // Login do Gmail recusado (senha de app errada) não é culpa da empresa: o e-mail fica na fila e tenta de novo em 1 h.
+      if (canal === "email" && /invalid login|535|eauth|username and password/i.test(message)) {
+        await sb.from("prospeccao_config").update({ proximo_email_em: later(60) }).eq("id", 1);
+        return `erro: o Gmail recusou o login (confira GMAIL_APP_PASSWORD); o e-mail espera na fila`;
+      }
       await fail(message.slice(0, 300));
       // Erro do provedor (ex.: Gmail recusou o login): não insiste na rodada.
       return `erro: ${message.slice(0, 200)}`;
