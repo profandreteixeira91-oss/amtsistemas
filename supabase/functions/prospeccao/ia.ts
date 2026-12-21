@@ -191,7 +191,7 @@ Responda SOMENTE com um JSON válido neste formato:
  */
 const LOCAL_SYSTEM_PROMPT = `Você escreve a prospecção da AMT Sistemas & Soluções (amtsistemas.com.br), que desenvolve sob medida sites, sistemas, automação de WhatsApp e inteligência artificial para pequenas empresas.
 
-A empresa recebida não tem site próprio funcionando (os fatos dizem se não tem site, se tem só rede social ou se o site está fora do ar ou antigo). Ofereça o site (ou uma página com WhatsApp, catálogo, cardápio, orçamento online ou agendamento, conforme o segmento) e, só se fizer sentido, UMA automação simples. Se os fatos citarem uma reclamação dos clientes, mostre como resolver, sem citar a avaliação.
+A empresa recebida não tem site próprio funcionando (os fatos dizem se não tem site, se tem só rede social ou se o site está fora do ar ou antigo). Ofereça o site descrito em oferta_sugerida (é o que serve para o segmento: não troque por cardápio, catálogo ou agendamento de outro ramo) e, só se fizer sentido, UMA automação simples. Se os fatos citarem uma reclamação dos clientes, mostre como resolver, sem citar a avaliação.
 
 REGRAS:
 - Use só os fatos recebidos. O que não estiver neles é hipótese ("talvez", "caso vocês..."). Você não sabe nada sobre movimento, engajamento, seguidores, clientes ou produtos da empresa: não comente.
@@ -290,6 +290,27 @@ export function withOptoutLine(text: string): string {
 }
 
 /** Prompt da análise (sistema + empresa). "local": a versão curta para a IA do PC (mesmas regras, menos texto). */
+const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+const COMIDA_RE = /restaurante|lanchonete|cafe|pizzaria|padaria|confeitaria|doceria|hamburg|acai|sorvet|bar\b|food|alimentacao|padarias|comida|marmit|pastel|churrasc|bistro/;
+
+/** O site certo para o ramo, pela categoria e pelo nome (o modelo local trocava: ofereceu "cardápio" a uma ótica). */
+export function ofertaDoSegmento(categoria: string | null, nome = ""): string {
+  const t = fold(`${categoria ?? ""} ${nome}`);
+  if (/otica|optic|oculos/.test(t)) return "site com vitrine de armações e lentes e agendamento do exame de vista pelo WhatsApp";
+  if (/grafica|copiadora|copyshop|impress|printer|printing/.test(t)) return "site com os serviços da gráfica e pedido de orçamento online, com envio do arquivo";
+  if (/comunicacao visual|letreiro|placa|fachada|sign|adesiv|plotagem/.test(t)) return "site com portfólio dos trabalhos e pedido de orçamento online";
+  if (COMIDA_RE.test(t)) return "site com cardápio digital e pedidos pelo WhatsApp";
+  if (/salao|barbearia|beleza|estetica|cabelei|manicure|hairdresser|beauty|spa\b|sobrancelha/.test(t)) return "site com agendamento online e lembrete automático no WhatsApp";
+  if (/clinica|dentist|odonto|saude|fisio|psicolog|medic|laborat|nutri|veterin/.test(t)) return "site com os atendimentos e agendamento de consultas com confirmação automática no WhatsApp";
+  if (/pet|banho e tosa|racao/.test(t)) return "site com agendamento de banho e tosa e lembretes no WhatsApp";
+  if (/hotel|pousada|hostel|hospedagem|guest/.test(t)) return "site com fotos, acomodações e reservas pelo WhatsApp";
+  if (/oficina|mecanic|auto|pneu|funilaria|lava.?jato|car_repair|automotivo/.test(t)) return "site com os serviços e pedido de orçamento online";
+  if (/academia|fitness|crossfit|pilates|danca|luta|gym/.test(t)) return "site com planos, horários e aula experimental pelo WhatsApp";
+  if (/loja|boutique|moda|roupa|calcad|presente|shop|lojas|store/.test(t)) return "site com catálogo dos produtos e pedidos pelo WhatsApp";
+  return "site com os serviços da empresa e contato direto pelo WhatsApp";
+}
+
 export function buildPrompt(facts: Facts, assinatura: string, modo: "completo" | "local" = "completo"): { system: string; user: string } {
   const system = (modo === "local" ? LOCAL_SYSTEM_PROMPT : SYSTEM_PROMPT).replaceAll("{assinatura}", assinatura);
   const user = `Analise esta empresa e gere as mensagens.\n\nDADOS DA EMPRESA (fonte: ${facts.origem ?? "não informada"}):\n${JSON.stringify({
@@ -300,6 +321,7 @@ export function buildPrompt(facts: Facts, assinatura: string, modo: "completo" |
     avaliacao_google: facts.avaliacao != null ? `${facts.avaliacao} (${facts.total_avaliacoes ?? 0} avaliações)` : null,
     tem_whatsapp_celular: facts.tem_whatsapp_celular,
     tem_email: facts.tem_email,
+    ...(modo === "local" ? { oferta_sugerida: ofertaDoSegmento(facts.categoria, facts.nome) } : {}),
   }, null, 2)}\n\nFATOS VERIFICADOS:\n${facts.verificados.map((f) => `- ${f}`).join("\n")}`;
   return { system, user };
 }
@@ -343,14 +365,15 @@ export function parseResult(text: string): { analysis: Analysis; messages: Messa
  * Conferência das mensagens da IA local (modelo pequeno inventa): o WhatsApp e o e-mail citam a empresa e nenhum dos
  * dois fala do que a IA não tem como saber. Devolve o motivo da recusa ou null; recusada, a empresa volta para a IA.
  */
-export function checkLocalMessages(m: Messages, nome: string): string | null {
-  const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export function checkLocalMessages(m: Messages, nome: string, categoria: string | null = null): string | null {
   const palavras = fold(nome).split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !["the", "dos", "das", "ltda", "comercio"].includes(w));
   const cita = (t: string) => !palavras.length || palavras.some((w) => fold(t).includes(w));
   if (!cita(m.whatsapp)) return "o WhatsApp não cita o nome da empresa";
   if (!cita(m.email_corpo)) return "o e-mail não cita o nome da empresa";
   const inventado = /engajamento|seguidores|muito movimento|bastante movimento|sucesso nas redes|muitos clientes/;
   if ([m.whatsapp, m.email_corpo, m.followup_48h, m.followup_5d].some((t) => inventado.test(fold(t)))) return "a mensagem comenta o que a IA não tem como saber (engajamento, seguidores, movimento)";
+  const comida = COMIDA_RE.test(fold(`${categoria ?? ""} ${nome}`));
+  if (!comida && [m.whatsapp, m.email_corpo, m.followup_48h, m.followup_5d].some((t) => /cardapio|delivery/.test(fold(t)))) return "a mensagem fala em cardápio para empresa que não é de alimentação";
   return null;
 }
 

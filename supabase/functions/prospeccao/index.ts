@@ -785,6 +785,20 @@ async function sendEmail(to: string, subject: string, text: string, opts: { from
   return String(info?.messageId ?? "") || null;
 }
 
+/** Só o login no SMTP do Gmail, sem enviar nada (conferir a senha de app). */
+async function verifyGmail() {
+  const gmail = gmailConfig();
+  if (!gmail) return { ok: false, erro: "Segredos GMAIL_USER / GMAIL_APP_PASSWORD não configurados." };
+  try {
+    await nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gmail.user, pass: gmail.pass } }).verify();
+    return { ok: true, conta: gmail.user };
+  } catch (err) {
+    // Só o formato (a senha de app tem 16 letras minúsculas), nunca o valor.
+    const formato = { tamanho: gmail.pass.length, so_letras_minusculas: /^[a-z]+$/.test(gmail.pass) };
+    return { ok: false, conta: gmail.user, formato, erro: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 /* ------------------------------ Funil (leads) ------------------------------ */
 
 async function toLead(sb: SupabaseClient, e: Empresa, nota: string, status = "contatado"): Promise<string | null> {
@@ -1090,6 +1104,9 @@ const ENQUEUE_PER_RUN = 30;
  * reserva está baixa e, com a OpenAI como motor, a análise de uma empresa.
  */
 async function autoRound(sb: SupabaseClient, cfg: Config, started: number) {
+  // Empresas de antes da nota (ou com a nota perdida): pontua 100 por rodada, até acabar.
+  const { data: semNota } = await sb.from("prospeccao_empresas").select("id").is("nota_em", null).in("status", ["nova", "na_fila"]).limit(100);
+  if (semNota?.length) await rescore(sb, semNota.map((r) => r.id as string));
   if (!cfg.rodada_ativa) return { status: "desligada" };
   const enfileiradas = await autoEnqueue(sb, cfg);
   const precisa = (limiteDoDia(cfg, "whatsapp") * (cfg.whatsapp_ativo ? 1 : 0) + limiteDoDia(cfg, "email") * (cfg.email_ativo ? 1 : 0)) * cfg.rodada_reserva_dias;
@@ -1361,7 +1378,7 @@ async function iaSave(sb: SupabaseClient, body: Record<string, unknown>) {
   } catch (err) {
     return await falha(err instanceof Error ? err.message : String(err));
   }
-  const recusa = checkLocalMessages(parsed.messages, e.nome);
+  const recusa = checkLocalMessages(parsed.messages, e.nome, e.categoria ?? e.nicho);
   if (recusa) return await falha(`Recusada na conferência: ${recusa}`);
   const facts = await collectFacts(sb, e);
   const saved = await saveAnalysis(sb, e, facts.verificados, { ...parsed, model: modelo }, null);
@@ -1630,6 +1647,7 @@ Deno.serve(async (req: Request) => {
       const iaBody = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       if (iaBody.action === "ia_pendentes") return json(await iaPending(sb, iaBody));
       if (iaBody.action === "ia_salvar") return json(await iaSave(sb, iaBody));
+      if (iaBody.action === "verificar_gmail") return json(await verifyGmail());
       return json({ error: "Ação inválida." }, 400);
     }
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;

@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@1";
 import { limiteDoDia } from "./aquecimento.ts";
-import { checkLocalMessages, parseResult, PROSPECT_OPTOUT_LINE, withOptoutLine } from "./ia.ts";
+import { checkLocalMessages, ofertaDoSegmento, parseResult, PROSPECT_OPTOUT_LINE, withOptoutLine } from "./ia.ts";
 import { isAutoReply } from "./respostas.ts";
 
 const cfg = { limite_whatsapp_dia: 10, limite_email_dia: 20, aquecimento_inicio: "2026-12-22" };
@@ -56,4 +56,13 @@ Deno.test("IA local: recusa mensagem que não cita a empresa ou inventa engajame
   assertEquals(checkLocalMessages(base, "Padaria Pão de Mel"), null);
   assert(checkLocalMessages({ ...base, whatsapp: "Oi, sou André. Você já tem um site?" }, "Padaria Pão de Mel")?.includes("WhatsApp"));
   assert(checkLocalMessages({ ...base, email_corpo: "A Padaria Pão de Mel tem um bom engajamento no Instagram" }, "Padaria Pão de Mel")?.includes("engajamento"));
+});
+
+Deno.test("oferta do segmento: ótica não recebe cardápio", () => {
+  assertEquals(ofertaDoSegmento("Ótica", "Óticas Larissa Antares").includes("exame de vista"), true);
+  assertEquals(ofertaDoSegmento("Gráfica", "Gráfica Rápida").includes("orçamento online"), true);
+  assertEquals(ofertaDoSegmento("Restaurante", "Sabor da Terra").includes("cardápio"), true);
+  const m = { whatsapp: "Olá, equipe da Óticas Larissa! Posso criar um site com cardápio.", email_corpo: "Óticas Larissa", followup_48h: "", followup_5d: "" } as any;
+  assertEquals(checkLocalMessages(m, "Óticas Larissa Antares", "Ótica"), "a mensagem fala em cardápio para empresa que não é de alimentação");
+  assertEquals(checkLocalMessages(m, "Lanchonete Larissa", "Lanchonete"), null);
 });
