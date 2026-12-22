@@ -44,6 +44,7 @@ KEYRING_SERVICO, KEYRING_CHAVE = "amt-ia-local", "prospeccao_secret"
 TEMPO_MAX_MIN = 25          # uma rodada não passa disso (a próxima continua)
 MAX_TOKENS = 1600           # análise + e-mail + WhatsApp + 2 follow-ups
 CONTEXTO = 6144
+ABRIR_MAX_S = 600           # tempo máximo para o llama.cpp carregar o modelo
 
 # Windows: prioridade baixa (Idle) e sem janela de console.
 IDLE = getattr(subprocess, "IDLE_PRIORITY_CLASS", 0)
@@ -60,12 +61,18 @@ def log(texto: str) -> None:
         pass
 
 
+def falhar(texto: str) -> None:
+    """Erro que encerra a rodada: vai para o log (o pythonw do Agendador não tem console)."""
+    log(f"ERRO: {texto}")
+    sys.exit(texto)
+
+
 def segredo() -> str:
     import keyring
 
     valor = keyring.get_password(KEYRING_SERVICO, KEYRING_CHAVE)
     if not valor:
-        sys.exit("Falta o segredo: rode  python ia_local.py --guardar-segredo")
+        falhar("Falta o segredo: rode  python ia_local.py --guardar-segredo")
     return valor
 
 
@@ -100,9 +107,10 @@ def abrir_ia() -> subprocess.Popen:
         stdout=saida, stderr=subprocess.STDOUT, creationflags=IDLE | SEM_JANELA,
     )
     inicio = time.time()
-    while time.time() - inicio < 180:
+    # Do disco (HD) e com o PC ocupado, carregar o modelo passou de 3 min (21/12/2026): espera até ABRIR_MAX_S.
+    while time.time() - inicio < ABRIR_MAX_S:
         if proc.poll() is not None:
-            sys.exit(f"O llama.cpp fechou ao abrir (veja {PASTA / 'server.log'})")
+            falhar(f"O llama.cpp fechou ao abrir (veja {PASTA / 'server.log'})")
         try:
             if local("/health").get("status") == "ok":
                 log(f"IA aberta em {time.time() - inicio:.0f} s")
@@ -111,7 +119,7 @@ def abrir_ia() -> subprocess.Popen:
             pass
         time.sleep(2)
     proc.kill()
-    sys.exit("O llama.cpp não abriu em 3 minutos")
+    falhar(f"O llama.cpp não abriu em {ABRIR_MAX_S // 60} minutos")
 
 
 def escrever(system: str, user: str) -> tuple[str, float, int]:
@@ -209,4 +217,10 @@ if __name__ == "__main__":
     elif a.teste:
         teste(a.teste)
     else:
-        rodada()
+        try:
+            rodada()
+        except SystemExit:
+            raise
+        except Exception as err:  # noqa: BLE001 — sem console no Agendador: registra antes de sair
+            log(f"ERRO inesperado: {err!r}")
+            raise
