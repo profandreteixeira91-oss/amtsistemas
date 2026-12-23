@@ -214,8 +214,9 @@ function SiteFooter() {
           <FooterCol
             title="Empresa"
             items={[
+              { label: "Sistema sob medida", href: "/sistema-sob-medida" },
+              { label: "Automação de WhatsApp", href: "/automacao-de-whatsapp" },
               { label: "White Label", href: "/#white-label" },
-              { label: "Serviços", href: "/#servicos" },
               { label: "Sistemas em operação", href: "/#sistemas" },
               { label: "Como trabalhamos", href: "/#como-funciona" },
               { label: "Dúvidas frequentes", href: "/#faq" },

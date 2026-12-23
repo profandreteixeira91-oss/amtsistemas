@@ -45,6 +45,22 @@ export const PUBLIC_PAGES: Array<{
     priority: "1.0",
   },
   {
+    path: "/sistema-sob-medida",
+    title: "Sistema sob medida para empresas",
+    summary:
+      "Desenvolvimento de sistema sob medida (web, Windows e aplicativo) para empresas de todo o Brasil: cadastro, agenda, vendas, financeiro, estoque, app para clientes e WhatsApp integrado.",
+    lastmod: "2026-12-22",
+    priority: "0.9",
+  },
+  {
+    path: "/automacao-de-whatsapp",
+    title: "Automação de WhatsApp para empresas",
+    summary:
+      "Assistente virtual, lembretes, cobrança com PIX, leitura de comprovantes, follow-up de leads e caixa de entrada para a equipe, no número da empresa. Atendimento em todo o Brasil.",
+    lastmod: "2026-12-22",
+    priority: "0.9",
+  },
+  {
     path: "/optione",
     title: "AMT OptiOne",
     summary: "Sistema de gestão para óticas (Windows), com planos e teste grátis de 14 dias.",
@@ -195,6 +211,43 @@ export function faqLd(path: string, items: Array<{ q: string; a: string }>) {
       name: item.q,
       acceptedAnswer: { "@type": "Answer", text: item.a },
     })),
+  };
+}
+
+/** Serviço oferecido pela AMT (páginas de serviço), atendido em todo o Brasil. */
+export function serviceLd({
+  path,
+  name,
+  serviceType,
+  description,
+}: {
+  path: string;
+  name: string;
+  serviceType: string;
+  description: string;
+}) {
+  return {
+    "@type": "Service",
+    "@id": `${absoluteUrl(path)}#service`,
+    name,
+    serviceType,
+    description,
+    url: absoluteUrl(path),
+    provider: { "@id": ORGANIZATION_ID },
+    areaServed: { "@type": "Country", name: "Brasil" },
+    availableLanguage: "pt-BR",
+  };
+}
+
+/** Trilha Início > página, para o Google mostrar o caminho no resultado. */
+export function breadcrumbLd(path: string, name: string) {
+  return {
+    "@type": "BreadcrumbList",
+    "@id": `${absoluteUrl(path)}#breadcrumb`,
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Início", item: `${SITE_URL}/` },
+      { "@type": "ListItem", position: 2, name, item: absoluteUrl(path) },
+    ],
   };
 }
 

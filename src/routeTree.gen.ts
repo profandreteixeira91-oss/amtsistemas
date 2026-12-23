@@ -12,11 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as TermosRouteImport } from './routes/termos'
 import { Route as SuporteRouteImport } from './routes/suporte'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SistemaSobMedidaRouteImport } from './routes/sistema-sob-medida'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as LeitorCodigoBarrasRouteImport } from './routes/leitor-codigo-barras'
 import { Route as DescadastroRouteImport } from './routes/descadastro'
 import { Route as CrmRouteImport } from './routes/crm'
+import { Route as AutomacaoDeWhatsappRouteImport } from './routes/automacao-de-whatsapp'
 import { Route as AmtAdminRouteImport } from './routes/amt-admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as VivaRotaDosMilagresIndexRouteImport } from './routes/viva-rota-dos-milagres.index'
@@ -116,6 +118,11 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SistemaSobMedidaRoute = SistemaSobMedidaRouteImport.update({
+  id: '/sistema-sob-medida',
+  path: '/sistema-sob-medida',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacidadeRoute = PrivacidadeRouteImport.update({
   id: '/privacidade',
   path: '/privacidade',
@@ -139,6 +146,11 @@ const DescadastroRoute = DescadastroRouteImport.update({
 const CrmRoute = CrmRouteImport.update({
   id: '/crm',
   path: '/crm',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AutomacaoDeWhatsappRoute = AutomacaoDeWhatsappRouteImport.update({
+  id: '/automacao-de-whatsapp',
+  path: '/automacao-de-whatsapp',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AmtAdminRoute = AmtAdminRouteImport.update({
@@ -571,11 +583,13 @@ const ApiPublicHooksAsaasRoute = ApiPublicHooksAsaasRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/amt-admin': typeof AmtAdminRouteWithChildren
+  '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/crm': typeof CrmRouteWithChildren
   '/descadastro': typeof DescadastroRoute
   '/leitor-codigo-barras': typeof LeitorCodigoBarrasRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/sistema-sob-medida': typeof SistemaSobMedidaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/suporte': typeof SuporteRoute
   '/termos': typeof TermosRoute
@@ -663,10 +677,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/descadastro': typeof DescadastroRoute
   '/leitor-codigo-barras': typeof LeitorCodigoBarrasRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/sistema-sob-medida': typeof SistemaSobMedidaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/suporte': typeof SuporteRoute
   '/termos': typeof TermosRoute
@@ -755,11 +771,13 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/amt-admin': typeof AmtAdminRouteWithChildren
+  '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/crm': typeof CrmRouteWithChildren
   '/descadastro': typeof DescadastroRoute
   '/leitor-codigo-barras': typeof LeitorCodigoBarrasRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/privacidade': typeof PrivacidadeRoute
+  '/sistema-sob-medida': typeof SistemaSobMedidaRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/suporte': typeof SuporteRoute
   '/termos': typeof TermosRoute
@@ -850,11 +868,13 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/amt-admin'
+    | '/automacao-de-whatsapp'
     | '/crm'
     | '/descadastro'
     | '/leitor-codigo-barras'
     | '/llms.txt'
     | '/privacidade'
+    | '/sistema-sob-medida'
     | '/sitemap.xml'
     | '/suporte'
     | '/termos'
@@ -942,10 +962,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/automacao-de-whatsapp'
     | '/descadastro'
     | '/leitor-codigo-barras'
     | '/llms.txt'
     | '/privacidade'
+    | '/sistema-sob-medida'
     | '/sitemap.xml'
     | '/suporte'
     | '/termos'
@@ -1033,11 +1055,13 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/amt-admin'
+    | '/automacao-de-whatsapp'
     | '/crm'
     | '/descadastro'
     | '/leitor-codigo-barras'
     | '/llms.txt'
     | '/privacidade'
+    | '/sistema-sob-medida'
     | '/sitemap.xml'
     | '/suporte'
     | '/termos'
@@ -1127,11 +1151,13 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AmtAdminRoute: typeof AmtAdminRouteWithChildren
+  AutomacaoDeWhatsappRoute: typeof AutomacaoDeWhatsappRoute
   CrmRoute: typeof CrmRouteWithChildren
   DescadastroRoute: typeof DescadastroRoute
   LeitorCodigoBarrasRoute: typeof LeitorCodigoBarrasRoute
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
+  SistemaSobMedidaRoute: typeof SistemaSobMedidaRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   SuporteRoute: typeof SuporteRoute
   TermosRoute: typeof TermosRoute
@@ -1187,6 +1213,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SitemapDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sistema-sob-medida': {
+      id: '/sistema-sob-medida'
+      path: '/sistema-sob-medida'
+      fullPath: '/sistema-sob-medida'
+      preLoaderRoute: typeof SistemaSobMedidaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacidade': {
       id: '/privacidade'
       path: '/privacidade'
@@ -1220,6 +1253,13 @@ declare module '@tanstack/react-router' {
       path: '/crm'
       fullPath: '/crm'
       preLoaderRoute: typeof CrmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/automacao-de-whatsapp': {
+      id: '/automacao-de-whatsapp'
+      path: '/automacao-de-whatsapp'
+      fullPath: '/automacao-de-whatsapp'
+      preLoaderRoute: typeof AutomacaoDeWhatsappRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/amt-admin': {
@@ -1955,11 +1995,13 @@ const AdminPainelRouteWithChildren = AdminPainelRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AmtAdminRoute: AmtAdminRouteWithChildren,
+  AutomacaoDeWhatsappRoute: AutomacaoDeWhatsappRoute,
   CrmRoute: CrmRouteWithChildren,
   DescadastroRoute: DescadastroRoute,
   LeitorCodigoBarrasRoute: LeitorCodigoBarrasRoute,
   LlmsDottxtRoute: LlmsDottxtRoute,
   PrivacidadeRoute: PrivacidadeRoute,
+  SistemaSobMedidaRoute: SistemaSobMedidaRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   SuporteRoute: SuporteRoute,
   TermosRoute: TermosRoute,

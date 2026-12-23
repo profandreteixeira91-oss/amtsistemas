@@ -3,7 +3,18 @@ import { createFileRoute } from "@tanstack/react-router";
 import { CONTACT_EMAIL, SISTEMAS, WHATSAPP_NUMBER } from "@/components/site/site-config";
 import { loadOptionePlanos } from "@/lib/optione.functions";
 import { PUBLIC_PAGES, SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/seo";
-import { HOME_FAQ, OPTIONE_FAQ, OPTIONE_RECURSOS, SERVICOS } from "@/lib/site-content";
+import {
+  HOME_FAQ,
+  OPTIONE_FAQ,
+  OPTIONE_RECURSOS,
+  SERVICOS,
+  SOB_MEDIDA_FAQ,
+  SOB_MEDIDA_MODULOS,
+  SOB_MEDIDA_RESUMO,
+  WHATSAPP_AUTOMACOES,
+  WHATSAPP_FAQ,
+  WHATSAPP_RESUMO,
+} from "@/lib/site-content";
 
 // /llms.txt (https://llmstxt.org): resumo da AMT Sistemas em Markdown para assistentes de IA (ChatGPT,
 // Claude, Perplexity, Gemini). Montado dos mesmos textos do site (src/lib/site-content.ts) e dos planos do
@@ -33,6 +44,16 @@ A AMT Sistemas e Soluções (também chamada de "AMT Sistemas") atende empresas 
 ## Serviços
 ${SERVICOS.map((s) => `- **${s.titulo}**: ${s.texto}`).join("\n")}
 
+## Sistema sob medida
+${SOB_MEDIDA_RESUMO} Página: ${absoluteUrl("/sistema-sob-medida")}
+
+${SOB_MEDIDA_MODULOS.map((m) => `- **${m.titulo}**: ${m.texto}`).join("\n")}
+
+## Automação de WhatsApp
+${WHATSAPP_RESUMO} Página: ${absoluteUrl("/automacao-de-whatsapp")}
+
+${WHATSAPP_AUTOMACOES.map((m) => `- **${m.titulo}**: ${m.texto}`).join("\n")}
+
 ## Produtos próprios
 ${SISTEMAS.map((s) => `- [${s.label}](${absoluteUrl(s.href)})`).join("\n")}
 
@@ -46,6 +67,12 @@ ${PUBLIC_PAGES.map((page) => `- [${page.title}](${absoluteUrl(page.path)}): ${pa
 
 ## Perguntas frequentes — AMT Sistemas
 ${faqMarkdown(HOME_FAQ)}
+
+## Perguntas frequentes — Sistema sob medida
+${faqMarkdown(SOB_MEDIDA_FAQ)}
+
+## Perguntas frequentes — Automação de WhatsApp
+${faqMarkdown(WHATSAPP_FAQ)}
 
 ## Perguntas frequentes — AMT OptiOne
 ${faqMarkdown(OPTIONE_FAQ)}
