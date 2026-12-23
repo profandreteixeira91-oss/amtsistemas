@@ -13,13 +13,15 @@ import { aiKeyStatus, analyze, buildPrompt, checkLocalMessages, inspectSite, men
 //   própria da AMT, quando houver), e importação de lista (colada ou CSV). Guarda as empresas com telefone ou e-mail,
 //   com foco nas que não têm site próprio (Instagram/Facebook/linktree não contam como site), sem repetir telefone/e-mail.
 // - Primeiro contato: um envio por canal e empresa, pela fila (prospeccao_envios). O cron (a cada 5 min) manda no
-//   máximo 1 WhatsApp e 1 e-mail por rodada, só com o canal ligado, nos dias/horário configurados, dentro do limite
-//   diário e com intervalo aleatório entre envios (intervalo configurado × 1 a 2).
-//   - WhatsApp: instância do suporte na Evolution (a mesma do /admin › WhatsApp). O número é conferido antes; a
-//     mensagem enviada e as respostas aparecem na caixa do WhatsApp pelo webhook que já existe no Dojo.
+//   máximo 1 e-mail por rodada, só com o canal ligado, nos dias/horário configurados, dentro do limite diário e com
+//   intervalo aleatório entre envios (intervalo configurado × 1 a 2).
+//   - SÓ E-MAIL (decisão do dono, 23/12/2026): a prospecção não sai mais pelo WhatsApp do suporte. CANAIS_ENVIO
+//     manda: fila, rodada, follow-up e teste recusam o WhatsApp, mesmo com whatsapp_ativo no banco. O código do canal
+//     fica só para conferir a resposta de quem já recebeu (checkReplies).
 //   - E-mail: conta do Gmail por SMTP (porta 465, senha de app), com link de descadastro.
-// - Respostas: a cada rodada confere no WhatsApp quem respondeu (até 14 dias depois). Quem responde vira lead no
-//   funil (manager_leads, origem 'prospeccao'); quem responde SAIR entra em prospeccao_optout e nunca mais recebe.
+// - Respostas: a cada rodada confere no WhatsApp quem respondeu aos envios antigos (até 14 dias depois). Quem responde
+//   vira lead no funil (manager_leads, origem 'prospeccao'); quem responde SAIR entra em prospeccao_optout e nunca mais
+//   recebe.
 // - Inteligência comercial (ia.ts): "analisar" junta os fatos verificados (fonte + leitura do site) e pede à OpenAI a
 //   análise (oportunidade alta/média/baixa, até 2 serviços recomendados) e as mensagens personalizadas (e-mail,
 //   WhatsApp, follow-ups de 48 h e 5 dias). Com "exigir_personalizada", só entra na fila quem tem mensagem gerada.
@@ -58,6 +60,10 @@ const MAX_CITIES = 30;
 const REPLY_WINDOW_DAYS = 14;
 const REPLY_CHECKS_PER_RUN = 12;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Canais que podem mandar prospecção (23/12/2026: só e-mail; o WhatsApp do suporte saiu da prospecção). */
+const CANAIS_ENVIO: ReadonlyArray<"whatsapp" | "email"> = ["email"];
+const canalLiberado = (canal: string) => (CANAIS_ENVIO as ReadonlyArray<string>).includes(canal);
+const SO_EMAIL = "A prospecção da AMT Sistemas é só por e-mail (o WhatsApp saiu da prospecção em 23/12/2026).";
 const OPTOUT_RE = /^\s*(sair|parar|pare|stop|cancelar|descadastrar|remover|n[aã]o (quero|tenho interesse))\b/i;
 
 class HttpError extends Error {
@@ -631,9 +637,10 @@ async function optedOut(sb: SupabaseClient, canal: "whatsapp" | "email", destino
 
 async function enqueue(sb: SupabaseClient, userId: string, body: Record<string, unknown>) {
   const ids = (Array.isArray(body.ids) ? body.ids : []).map(String).filter((id) => UUID_RE.test(id)).slice(0, 500);
-  const canais = (Array.isArray(body.canais) ? body.canais : []).filter((c): c is "whatsapp" | "email" => c === "whatsapp" || c === "email");
+  const canais = (Array.isArray(body.canais) ? body.canais : [])
+    .filter((c): c is "whatsapp" | "email" => (c === "whatsapp" || c === "email") && canalLiberado(c));
   if (!ids.length) throw new HttpError(400, "Selecione as empresas.");
-  if (!canais.length) throw new HttpError(400, "Escolha WhatsApp e/ou e-mail.");
+  if (!canais.length) throw new HttpError(400, SO_EMAIL);
   const { data: empresas, error } = await sb.from("prospeccao_empresas").select(EMPRESA_COLUMNS).in("id", ids);
   if (error) throw new Error(error.message);
   const cfg = await loadConfig(sb);
@@ -644,7 +651,7 @@ async function enqueue(sb: SupabaseClient, userId: string, body: Record<string, 
       continue;
     }
     // Sem mensagem personalizada (análise da IA) não entra na fila, quando a configuração exige.
-    if (cfg.exigir_personalizada && !e.mensagens?.whatsapp) {
+    if (cfg.exigir_personalizada && !e.mensagens?.email_corpo) {
       result.sem_mensagem++;
       continue;
     }
@@ -914,6 +921,7 @@ function messageFor(cfg: Config, e: Empresa, canal: "whatsapp" | "email", etapa:
 
 /** Um envio de um canal, se tudo permitir: canal ligado, dia/horário, intervalo, limite do dia e conexão. */
 async function sendNext(sb: SupabaseClient, cfg: Config, canal: "whatsapp" | "email"): Promise<string> {
+  if (!canalLiberado(canal)) return "encerrado (prospecção só por e-mail)";
   const ativo = canal === "whatsapp" ? cfg.whatsapp_ativo : cfg.email_ativo;
   if (!ativo) return "desligado";
   if (!inWindow(cfg)) return "fora do horário";
@@ -1027,6 +1035,7 @@ async function scheduleFollowups(sb: SupabaseClient, cfg: Config): Promise<numbe
   }
   let created = 0;
   for (const s of last.values()) {
+    if (!canalLiberado(s.canal)) continue; // nada de follow-up pelo WhatsApp
     const e = empresas.get(s.empresa_id);
     if (!e?.primeiro_contato_em || !e.mensagens) continue;
     const age = now - new Date(e.primeiro_contato_em).getTime();
@@ -1120,10 +1129,11 @@ async function autoRound(sb: SupabaseClient, cfg: Config, started: number) {
   if (semNota?.length) await rescore(sb, semNota.map((r) => r.id as string));
   if (!cfg.rodada_ativa) return { status: "desligada" };
   const enfileiradas = await autoEnqueue(sb, cfg);
-  const precisa = (limiteDoDia(cfg, "whatsapp") * (cfg.whatsapp_ativo ? 1 : 0) + limiteDoDia(cfg, "email") * (cfg.email_ativo ? 1 : 0)) * cfg.rodada_reserva_dias;
+  const precisa = (limiteDoDia(cfg, "whatsapp") * (cfg.whatsapp_ativo && canalLiberado("whatsapp") ? 1 : 0) + limiteDoDia(cfg, "email") * (cfg.email_ativo ? 1 : 0)) * cfg.rodada_reserva_dias;
+  // Reserva = o que ainda pode sair: só e-mail na fila e empresa nova com e-mail (só telefone não conta).
   const [{ count: fila }, { count: novas }] = await Promise.all([
-    sb.from("prospeccao_envios").select("id", { count: "exact", head: true }).eq("status", "fila").eq("etapa", 0),
-    sb.from("prospeccao_empresas").select("id", { count: "exact", head: true }).eq("status", "nova").lt("ia_tentativas", IA_MAX_TENTATIVAS),
+    sb.from("prospeccao_envios").select("id", { count: "exact", head: true }).eq("status", "fila").eq("etapa", 0).in("canal", [...CANAIS_ENVIO]),
+    sb.from("prospeccao_empresas").select("id", { count: "exact", head: true }).eq("status", "nova").lt("ia_tentativas", IA_MAX_TENTATIVAS).not("email", "is", null),
   ]);
   const reserva = (fila ?? 0) + (novas ?? 0);
   let busca: unknown = null;
@@ -1148,11 +1158,11 @@ async function autoEnqueue(sb: SupabaseClient, cfg: Config): Promise<number> {
   return total;
 }
 
-/** Fila de uma empresa (rodada automática): WhatsApp pelo celular ou pelo fixo (conferido no envio) e e-mail. */
+/** Fila de uma empresa (rodada automática): só os canais de CANAIS_ENVIO (hoje, o e-mail). */
 async function queueCompany(sb: SupabaseClient, cfg: Config, e: Empresa): Promise<number> {
   if (e.status !== "nova" || !e.mensagens) return 0;
   const canais: Array<["whatsapp" | "email", string | null]> = [];
-  if (cfg.whatsapp_ativo && e.mensagens.whatsapp) canais.push(["whatsapp", e.whatsapp ?? e.telefone]);
+  if (canalLiberado("whatsapp") && cfg.whatsapp_ativo && e.mensagens.whatsapp) canais.push(["whatsapp", e.whatsapp ?? e.telefone]);
   if (cfg.email_ativo && e.mensagens.email_corpo) canais.push(["email", normalizeEmail(e.email)]);
   let queued = 0;
   for (const [canal, destino] of canais) {
@@ -1337,6 +1347,7 @@ async function analyzeNext(sb: SupabaseClient) {
   const { data } = await pendingForAi(sb, 1);
   const e = (data ?? [])[0] as Empresa | undefined;
   if (!e) return { status: "nada para analisar" };
+  if (!(await reachable(sb, e))) return { empresa: e.nome, status: "sem canal de contato (descartada)" };
   try {
     const r = await analyzeCompany(sb, e.id, null);
     return { empresa: e.nome, oportunidade: r.oportunidade };
@@ -1380,10 +1391,15 @@ async function iaPending(sb: SupabaseClient, body: Record<string, unknown>) {
 }
 
 /**
- * Empresa com WhatsApp conferido ou e-mail. O telefone sem WhatsApp conferido é checado na Evolution; sem WhatsApp e
- * sem e-mail, a empresa é descartada (não adianta escrever).
+ * Empresa que dá para contatar pelos canais de CANAIS_ENVIO. Com o WhatsApp liberado, o telefone sem WhatsApp conferido
+ * é checado na Evolution. Sem canal, a empresa é descartada (não adianta escrever). Hoje: só quem tem e-mail.
  */
 async function reachable(sb: SupabaseClient, e: Empresa): Promise<boolean> {
+  if (normalizeEmail(e.email)) return true;
+  if (!canalLiberado("whatsapp")) {
+    await sb.from("prospeccao_empresas").update({ status: "descartada", ia_erro: "Sem e-mail (a prospecção é só por e-mail)" }).eq("id", e.id).eq("status", "nova");
+    return false;
+  }
   if (e.whatsapp) return true;
   if (e.telefone && evolutionConfig()) {
     try {
@@ -1395,7 +1411,6 @@ async function reachable(sb: SupabaseClient, e: Empresa): Promise<boolean> {
       return false; // Evolution fora: tenta de novo na próxima
     }
   }
-  if (normalizeEmail(e.email)) return true;
   await sb.from("prospeccao_empresas").update({ status: "descartada", ia_erro: "Sem WhatsApp nem e-mail" }).eq("id", e.id).eq("status", "nova");
   return false;
 }
@@ -1619,6 +1634,7 @@ async function panel(sb: SupabaseClient, userId: string, body: Record<string, un
       return { ok: true };
     }
     case "testar_whatsapp": {
+      if (!canalLiberado("whatsapp")) throw new HttpError(400, SO_EMAIL);
       const phone = normalizePhone(str(body.numero, 30));
       if (!phone) throw new HttpError(400, "Informe um WhatsApp com DDD.");
       if (!(await whatsappConnected())) throw new HttpError(503, "O WhatsApp do suporte está desconectado.");

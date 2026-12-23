@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  Ban, CheckCircle2, CircleAlert, Download, ExternalLink, Loader2, Mail, MapPin, MessageCircle, Play, Search, Send, Sparkles, Star, Trash2, UserPlus, X,
+  Ban, CheckCircle2, CircleAlert, Download, ExternalLink, Loader2, Mail, MapPin, MessageCircle, Play, Search, Sparkles, Star, Trash2, UserPlus, X,
 } from "lucide-react";
 
 import { ProspectIntelligenceSheet } from "@/components/admin/ProspectIntelligence";
@@ -18,8 +18,8 @@ import {
 import { byScore, FAIXA_LABEL, prospectsCsv, SITE_LABEL } from "@/lib/admin/prospecting";
 
 // Prospecção ativa: empresas sem site próprio (busca no OpenStreetMap ou no Google Maps, ou lista importada), primeiro
-// contato automático por WhatsApp (número do suporte) e e-mail (Gmail), e quem responde vai para o funil de Leads. A fila
-// sai pelo cron a cada 5 min, só com o canal ligado, no horário e dentro dos limites configurados.
+// contato automático só por e-mail (Gmail; o WhatsApp saiu da prospecção em 23/12/2026, decisão do dono), e quem responde
+// vai para o funil de Leads. A fila sai pelo cron a cada 5 min, só com o canal ligado, no horário e dentro dos limites.
 
 type Tab = "empresas" | "buscar" | "importar" | "envios" | "config";
 type Catalog = { id: string; nome: string };
@@ -85,7 +85,7 @@ export function ProspectingWorkspace() {
     setMessage("");
     try {
       const r = await prospecting.runNow();
-      setMessage(`Rodada feita — WhatsApp: ${r.whatsapp}; e-mail: ${r.email}; respostas conferidas: ${r.respostas.verificadas} (${r.respostas.responderam} responderam, ${r.respostas.sair} pediram para sair).`);
+      setMessage(`Rodada feita — e-mail: ${r.email}; respostas de WhatsApp antigos conferidas: ${r.respostas.verificadas} (${r.respostas.responderam} responderam, ${r.respostas.sair} pediram para sair).`);
       await Promise.all([refresh(), refreshStatus()]);
     } catch (e) {
       setMessage(errorText(e, "Não foi possível processar agora."));
@@ -100,7 +100,7 @@ export function ProspectingWorkspace() {
     const contacted = all.filter((p) => ["contatada", "respondeu", "optout"].includes(p.status)).length;
     return {
       total: all.length,
-      withWhatsapp: all.filter((p) => p.whatsapp).length,
+      withEmail: all.filter((p) => p.email).length,
       queue: dispatches.filter((d) => d.status === "fila").length,
       replied: by("respondeu"),
       contacted,
@@ -109,12 +109,12 @@ export function ProspectingWorkspace() {
   }, [all, dispatches]);
 
   const cards: Array<[string, string, string]> = [
-    ["Empresas encontradas", String(counts.total), `${counts.withWhatsapp} com celular/WhatsApp`],
+    ["Empresas encontradas", String(counts.total), `${counts.withEmail} com e-mail`],
     ["Na fila", String(counts.queue), "Saem no próximo horário permitido"],
     [
       "Enviados hoje",
-      status ? `${status.enviados_hoje.whatsapp} + ${status.enviados_hoje.email}` : "…",
-      status ? `WhatsApp (hoje até ${status.limite_hoje.whatsapp}) + e-mail (hoje até ${status.limite_hoje.email})` : "",
+      status ? String(status.enviados_hoje.email) : "…",
+      status ? `e-mails (hoje até ${status.limite_hoje.email})` : "",
     ],
     ["Responderam", String(counts.replied), counts.rate === null ? "Nenhum contato feito ainda" : `${counts.rate}% das contatadas`],
   ];
@@ -126,13 +126,12 @@ export function ProspectingWorkspace() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="text-lg font-semibold">Prospecção</h2>
-          <p className="mt-1 text-sm text-slate-500">Empresas sem site (busca no mapa ou lista importada) e o primeiro contato por WhatsApp e e-mail. Quem responde vai para Leads.</p>
+          <p className="mt-1 text-sm text-slate-500">Empresas sem site (busca no mapa ou lista importada) e o primeiro contato por e-mail. Quem responde vai para Leads.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {status ? (
             <>
               <Check ok label={status.google ? "OpenStreetMap + Google" : "OpenStreetMap"} detail={status.google ? "Busca grátis no OpenStreetMap e no Google Maps (chave configurada)" : "Busca grátis no OpenStreetMap. O Google Maps entra quando o segredo GOOGLE_PLACES_API_KEY for cadastrado."} />
-              <Check ok={status.whatsapp_conectado} label="WhatsApp" detail={status.whatsapp_conectado ? `Instância ${status.instancia} conectada` : "WhatsApp do suporte desconectado ou não configurado"} />
               {config?.ia_motor === "local" ? (
                 <Check
                   ok={localAiOnline(status.ia_local_visto_em)}
@@ -183,7 +182,7 @@ export function ProspectingWorkspace() {
 
       {config ? (
         <p className="text-xs text-slate-500">
-          Envio automático: WhatsApp <strong className={config.whatsapp_ativo ? "text-emerald-700" : "text-slate-700"}>{config.whatsapp_ativo ? "ligado" : "desligado"}</strong> · e-mail{" "}
+          Envio automático por e-mail{" "}
           <strong className={config.email_ativo ? "text-emerald-700" : "text-slate-700"}>{config.email_ativo ? "ligado" : "desligado"}</strong>
           {status ? ` · ${status.dentro_do_horario ? "dentro do horário de envio" : "fora do horário de envio"}` : ""}
           {config.ultima_execucao ? ` · última rodada ${timeAgo(config.ultima_execucao)}` : ""}
@@ -376,9 +375,7 @@ function ProspectsPanel({
           <Button size="sm" disabled={busy || !iaReady} onClick={() => void generateSelected()} className="gap-1.5 bg-violet-700 text-white hover:bg-violet-800" title={iaReady ? "Análise comercial e mensagens personalizadas pela IA" : "IA não configurada (OPENAI_API_KEY)"}>
             {progress ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {progress ? `Gerando ${progress.done}/${progress.total}…` : "Gerar mensagens (IA)"}
           </Button>
-          <Button size="sm" disabled={busy} onClick={() => void enqueue(["whatsapp"])} className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"><MessageCircle className="h-4 w-4" /> Fila WhatsApp</Button>
           <Button size="sm" disabled={busy} onClick={() => void enqueue(["email"])} className="gap-1.5 bg-blue-700 text-white hover:bg-blue-800"><Mail className="h-4 w-4" /> Fila e-mail</Button>
-          <Button size="sm" disabled={busy} onClick={() => void enqueue(["whatsapp", "email"])} variant="outline" className="gap-1.5"><Send className="h-4 w-4" /> Os dois</Button>
           <Button size="sm" disabled={busy} onClick={() => void discard()} variant="outline" className="gap-1.5 text-red-600"><Trash2 className="h-4 w-4" /> Descartar</Button>
           <button type="button" onClick={() => setSelected(new Set())} className="ml-auto text-xs text-blue-800 hover:underline">Limpar seleção</button>
         </div>
@@ -944,8 +941,8 @@ function AutoRoundCard({ config, status, form, set, busy, save }: {
         </label>
       </div>
       <p className="text-[11px] text-slate-500">
-        Aquecimento: os limites do dia começam em 30% e chegam ao máximo em 3 semanas (WhatsApp e Gmail novos caem menos em spam e bloqueio).
-        {status ? ` Hoje: até ${status.limite_hoje.whatsapp} WhatsApp e ${status.limite_hoje.email} e-mails.` : ""}
+        Aquecimento: os limites do dia começam em 30% e chegam ao máximo em 3 semanas (Gmail novo cai menos em spam).
+        {status ? ` Hoje: até ${status.limite_hoje.email} e-mails.` : ""}
         {form.ia_motor === "local" ? " IA local: o PC precisa estar ligado para as mensagens serem escritas; o envio continua com o que já estiver pronto." : ""}
       </p>
       <div>
@@ -976,7 +973,6 @@ function AutoRoundCard({ config, status, form, set, busy, save }: {
 function SettingsPanel({ config, status, onSaved, onMessage }: { config: ProspectConfig; status: ProspectingStatus | null; onSaved: () => Promise<void>; onMessage: (m: string) => void }) {
   const [form, setForm] = useState(config);
   const [busy, setBusy] = useState(false);
-  const [testPhone, setTestPhone] = useState("");
   const [testEmail, setTestEmail] = useState("");
   const dirty = JSON.stringify(form) !== JSON.stringify(config);
   const set = <K extends keyof ProspectConfig>(key: K, value: ProspectConfig[K]) => setForm((f) => ({ ...f, [key]: value }));
@@ -987,8 +983,8 @@ function SettingsPanel({ config, status, onSaved, onMessage }: { config: Prospec
   async function save(patch?: Partial<ProspectConfig>) {
     setBusy(true);
     try {
-      const next = { ...form, ...patch };
-      if (next.whatsapp_ativo && !config.whatsapp_ativo && !window.confirm("Ligar o envio automático pelo WhatsApp do suporte? Se muitas pessoas denunciarem as mensagens, o WhatsApp pode bloquear o número — e com ele o atendimento, o assistente virtual e o follow-up do teste. Comece com poucos envios por dia.")) return;
+      // O WhatsApp saiu da prospecção (23/12/2026): fica sempre desligado.
+      const next = { ...form, ...patch, whatsapp_ativo: false };
       if (next.rodada_ativa && !config.rodada_ativa && !window.confirm("Ligar a rodada automática? A busca, as mensagens e a fila passam a andar sozinhas, e as mensagens saem pelos canais ligados, sem revisão uma a uma.")) return;
       if (next.followup_ativo && !config.followup_ativo && !window.confirm("Ligar os follow-ups automáticos? Quem foi contatado e não respondeu recebe o follow-up de 48 h e, depois, o de 5 dias, com os textos gerados para cada empresa. A sequência para quando a empresa responde ou pede para sair.")) return;
       const { whatsapp_ativo, email_ativo, limite_whatsapp_dia, limite_email_dia, intervalo_whatsapp_min, intervalo_email_min, hora_inicio, hora_fim, dias_semana, remetente_nome, modelo_whatsapp, assunto_email, modelo_email, followup_ativo, exigir_personalizada, finalidade, rodada_ativa, rodada_categorias, rodada_reserva_dias, aquecimento_inicio, ia_motor } = next;
@@ -1005,9 +1001,9 @@ function SettingsPanel({ config, status, onSaved, onMessage }: { config: Prospec
   async function test(kind: Channel) {
     setBusy(true);
     try {
-      if (kind === "whatsapp") await prospecting.testWhatsapp(testPhone);
-      else await prospecting.testEmail(testEmail);
-      onMessage(kind === "whatsapp" ? "Mensagem de teste enviada pelo WhatsApp (modelo salvo)." : "E-mail de teste enviado (modelo salvo).");
+      if (kind !== "email") throw new Error("A prospecção é só por e-mail.");
+      await prospecting.testEmail(testEmail);
+      onMessage("E-mail de teste enviado (modelo salvo).");
     } catch (e) {
       onMessage(errorText(e, "O teste falhou."));
     } finally {
@@ -1026,24 +1022,9 @@ function SettingsPanel({ config, status, onSaved, onMessage }: { config: Prospec
     <div className="space-y-5">
       <AutoRoundCard config={config} status={status} form={form} set={set} busy={busy} save={save} />
       <div className="grid gap-5 lg:grid-cols-2">
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="font-semibold">WhatsApp automático</h3>
-              <p className="mt-1 text-xs text-slate-500">Sai pelo número do suporte (Evolution). A mensagem e as respostas ficam na caixa “AMT Sistemas” de /admin › WhatsApp, fora das conversas do Dojo; o assistente só agradece e chama a equipe. Quem responder vira lead; quem responder SAIR não recebe mais nada.</p>
-            </div>
-            <button type="button" disabled={busy} onClick={() => void save({ whatsapp_ativo: !config.whatsapp_ativo })} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${config.whatsapp_ativo ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"}`}>
-              {config.whatsapp_ativo ? "Ligado" : "Desligado"}
-            </button>
-          </div>
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            Risco: mensagens não solicitadas podem ser denunciadas e o WhatsApp pode bloquear o número do suporte. Comece com até 10–20 por dia, intervalos longos e uma mensagem curta e pessoal.
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            {number("limite_whatsapp_dia", "Máximo por dia", 0, 200)}
-            {number("intervalo_whatsapp_min", "Intervalo mínimo (min)", 3, 240)}
-          </div>
-          <p className="text-[11px] text-slate-500">O intervalo real varia entre 1× e 2× o mínimo, para não parecer robô. O agendamento roda a cada 5 minutos.</p>
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700 shadow-sm">
+          <h3 className="font-semibold">WhatsApp fora da prospecção</h3>
+          <p className="text-xs text-slate-500">Desde 23/12/2026 a prospecção da AMT Sistemas é só por e-mail. O número do suporte não manda mais primeiro contato nem follow-up; a fila, a rodada automática e os testes recusam o WhatsApp. O botão “Abrir WhatsApp” da empresa continua para um contato à mão.</p>
         </div>
 
         <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -1110,17 +1091,6 @@ function SettingsPanel({ config, status, onSaved, onMessage }: { config: Prospec
 
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="font-semibold">Modelo geral do WhatsApp</h3>
-          <p className="text-[11px] text-slate-500">Usado só quando “Só enviar mensagens personalizadas” estiver desmarcado e a empresa não tiver mensagem gerada.</p>
-          <textarea value={form.modelo_whatsapp} onChange={(e) => set("modelo_whatsapp", e.target.value)} className={`${inputClass} min-h-48 font-mono text-xs`} />
-          <p className="text-[11px] text-slate-500">Variáveis: {TEMPLATE_VARIABLES.join(" ")} · *negrito* e _itálico_ do WhatsApp. A linha do SAIR é trocada pela fixa no envio (“Se não quiser receber contato da AMT Sistemas, é só responder SAIR.”).</p>
-          <div className="rounded-lg bg-[#e7ffdb] p-3 text-xs whitespace-pre-line text-slate-800">{fillTemplate(form.modelo_whatsapp, example, null)}</div>
-          <div className="flex gap-2">
-            <input value={testPhone} onChange={(e) => setTestPhone(e.target.value)} placeholder="Seu WhatsApp com DDD" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-            <Button size="sm" variant="outline" disabled={busy || dirty || !testPhone} onClick={() => void test("whatsapp")} title={dirty ? "Salve antes de testar" : undefined}>Testar</Button>
-          </div>
-        </div>
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h3 className="font-semibold">Modelo geral do e-mail</h3>
           <label className="block text-sm font-medium text-slate-700">
             Assunto
@@ -1143,7 +1113,7 @@ function SettingsPanel({ config, status, onSaved, onMessage }: { config: Prospec
         <Button disabled={busy || !dirty} onClick={() => void save()} className="bg-black text-white hover:bg-slate-900">{busy ? "Salvando…" : "Salvar configurações"}</Button>
         {dirty ? <Button variant="outline" disabled={busy} onClick={() => setForm(config)}>Desfazer</Button> : null}
         {config.ultimo_resultado ? (
-          <span className="text-xs text-slate-500">Última rodada: WhatsApp {config.ultimo_resultado.whatsapp ?? "—"} · e-mail {config.ultimo_resultado.email ?? "—"}</span>
+          <span className="text-xs text-slate-500">Última rodada: e-mail {config.ultimo_resultado.email ?? "—"}</span>
         ) : null}
       </div>
     </div>
