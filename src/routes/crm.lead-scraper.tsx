@@ -364,7 +364,7 @@ function BuscasTab({ onOpenLeads }: { onOpenLeads: () => void }) {
 
   const { data: buscas, isLoading, refetch } = useQuery({
     queryKey: ["scraper-buscas"],
-    queryFn: () => listarFn() as Promise<Busca[]>,
+    queryFn: () => listarFn() as unknown as Promise<Busca[]>,
     refetchInterval: 5000,
   });
 
