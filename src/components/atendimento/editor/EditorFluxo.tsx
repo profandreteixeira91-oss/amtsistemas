@@ -6,6 +6,8 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   Background,
+  BackgroundVariant,
+  ConnectionLineType,
   Controls,
   MiniMap,
   ReactFlow,
@@ -19,16 +21,18 @@ import "@xyflow/react/dist/style.css";
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   ChevronLeft,
-  CloudUpload,
   LayoutGrid,
   Loader2,
   MessageCircle,
   Rocket,
+  Sparkles,
+  Workflow,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   conferirRascunho,
   NOMES_BLOCOS,
@@ -54,8 +58,8 @@ import {
 } from "@/lib/atendimento/grafo";
 import type { ConfigPix } from "@/lib/atendimento/pix";
 import { cn } from "@/lib/utils";
-import { VISUAL_BLOCOS } from "./blocos-visual";
-import { NoBloco, type NoFluxo } from "./NoBloco";
+import { GRUPOS_PALETA, VISUAL_BLOCOS } from "./blocos-visual";
+import { NoBloco, type DadosNo, type NoFluxo } from "./NoBloco";
 import { PainelBloco } from "./PainelBloco";
 import { DialogoPix } from "./Pix";
 import { Simulador } from "./Simulador";
@@ -71,7 +75,11 @@ function posicaoDe(b: Bloco, i: number) {
 export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
   const salvar = useServerFn(atdSalvarRascunho);
   const publicar = useServerFn(atdPublicarFluxo);
-  const { screenToFlowPosition, fitView } = useReactFlow();
+  const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
+  // No celular o desenho inteiro fica pequeno demais: começa no Início, num zoom que dá para ler.
+  const [estreito] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches,
+  );
   const tela = useRef<HTMLDivElement>(null);
 
   const [fluxo, setFluxo] = useState<Fluxo>(inicial.rascunho);
@@ -136,23 +144,56 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
     return m;
   }, [problemas]);
 
-  const nodes: NoFluxo[] = useMemo(
-    () =>
-      fluxo.blocos.map((b, i) => ({
+  // Tamanho de cada bloco medido pelo React Flow. Sem `measured` no nó, ele esconde o bloco e as setas até medir
+  // de novo, e o desenho pisca a cada mudança.
+  const [medidas, setMedidas] = useState<Record<string, { width: number; height: number }>>({});
+  // Enquanto o dono arrasta, a posição fica só aqui; o fluxo (e o salvar sozinho) muda uma vez, ao soltar.
+  const [arrasto, setArrasto] = useState<Record<string, { x: number; y: number }>>({});
+  const arrastoAtual = useRef(arrasto);
+  arrastoAtual.current = arrasto;
+  // Reaproveita o `data` de cada bloco que não mudou, para o React não redesenhar todos a cada mudança.
+  const dadosAnteriores = useRef(new Map<string, DadosNo>());
+
+  const nodes: NoFluxo[] = useMemo(() => {
+    const dados = new Map<string, DadosNo>();
+    const lista = fluxo.blocos.map((b, i): NoFluxo => {
+      const erro = comProblema.get(b.id) === "erro";
+      const aviso = comProblema.get(b.id) === "aviso";
+      const sim = simulando && b.id === blocoSimulado;
+      const antes = dadosAnteriores.current.get(b.id);
+      const data =
+        antes &&
+        antes.bloco === b &&
+        antes.erro === erro &&
+        antes.aviso === aviso &&
+        antes.simulando === sim
+          ? antes
+          : { bloco: b, erro, aviso, simulando: sim };
+      dados.set(b.id, data);
+      const solto = arrasto[b.id];
+      return {
         id: b.id,
         type: "bloco",
-        position: posicaoDe(b, i),
+        position: solto ?? posicaoDe(b, i),
+        measured: medidas[b.id],
+        dragging: !!solto,
         selected: b.id === selecionado,
         deletable: b.tipo !== "inicio" && !somenteLeitura,
-        data: {
-          bloco: b,
-          erro: comProblema.get(b.id) === "erro",
-          aviso: comProblema.get(b.id) === "aviso",
-          simulando: simulando && b.id === blocoSimulado,
-        },
-      })),
-    [fluxo.blocos, selecionado, comProblema, somenteLeitura, simulando, blocoSimulado],
-  );
+        data,
+      };
+    });
+    dadosAnteriores.current = dados;
+    return lista;
+  }, [
+    fluxo.blocos,
+    selecionado,
+    comProblema,
+    somenteLeitura,
+    simulando,
+    blocoSimulado,
+    medidas,
+    arrasto,
+  ]);
 
   const edges: Edge[] = useMemo(
     () =>
@@ -165,25 +206,70 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
             sourceHandle: s.chave,
             target: s.destino!,
             type: "smoothstep",
-            animated: false,
+            pathOptions: { borderRadius: 14 },
+            // As setas que entram e saem do bloco escolhido ficam em destaque.
+            animated: b.id === selecionado,
+            zIndex: b.id === selecionado || s.destino === selecionado ? 1 : 0,
+            style:
+              b.id === selecionado || s.destino === selecionado
+                ? { stroke: "var(--primary)", strokeWidth: 2 }
+                : undefined,
             deletable: !somenteLeitura,
           })),
       ),
-    [fluxo.blocos, somenteLeitura],
+    [fluxo.blocos, somenteLeitura, selecionado],
   );
 
   const onNodesChange = useCallback(
     (changes: NodeChange<NoFluxo>[]) => {
+      // Medidas valem também no modo só leitura: sem elas o React Flow não mostra os blocos.
+      const novasMedidas = changes.filter(
+        (c): c is Extract<NodeChange<NoFluxo>, { type: "dimensions" }> =>
+          c.type === "dimensions" && !!c.dimensions,
+      );
+      if (novasMedidas.length) {
+        setMedidas((m) => {
+          let mudou = false;
+          const nova = { ...m };
+          for (const c of novasMedidas) {
+            const { width, height } = c.dimensions!;
+            if (m[c.id]?.width === width && m[c.id]?.height === height) continue;
+            nova[c.id] = { width, height };
+            mudou = true;
+          }
+          return mudou ? nova : m;
+        });
+      }
       if (somenteLeitura) return;
-      setFluxo((f) => {
-        let novo = f;
-        const remover: string[] = [];
-        for (const c of changes) {
-          if (c.type === "position" && c.position) novo = moverBloco(novo, c.id, c.position);
-          if (c.type === "remove") remover.push(c.id);
+
+      const arrastando: Record<string, { x: number; y: number }> = {};
+      const soltos: { id: string; posicao: { x: number; y: number } }[] = [];
+      const remover: string[] = [];
+      for (const c of changes) {
+        if (c.type === "position") {
+          if (c.dragging && c.position) arrastando[c.id] = c.position;
+          else if (!c.dragging) {
+            const posicao = c.position ?? arrastoAtual.current[c.id];
+            if (posicao) soltos.push({ id: c.id, posicao });
+          }
         }
-        return remover.length ? removerBlocos(novo, remover) : novo;
-      });
+        if (c.type === "remove") remover.push(c.id);
+      }
+      if (soltos.length || remover.length) {
+        setFluxo((f) => {
+          let novo = f;
+          for (const s of soltos) novo = moverBloco(novo, s.id, s.posicao);
+          return remover.length ? removerBlocos(novo, remover) : novo;
+        });
+      }
+      const sair = [...soltos.map((s) => s.id), ...remover];
+      if (Object.keys(arrastando).length || sair.length) {
+        setArrasto((a) => {
+          const novo = { ...a, ...arrastando };
+          for (const id of sair) delete novo[id];
+          return novo;
+        });
+      }
       for (const c of changes) {
         if (c.type === "select" && c.selected) setSelecionado(c.id);
         if (c.type === "remove") setSelecionado((s) => (s === c.id ? null : s));
@@ -268,135 +354,192 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
   }
 
   const bloco = fluxo.blocos.find((b) => b.id === selecionado) ?? null;
+  const vazio = fluxo.blocos.length <= 1;
 
   return (
     <div className="flex h-dvh flex-col bg-background">
       {/* barra de cima */}
-      <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <Button asChild size="icon" variant="ghost" aria-label="Voltar para os fluxos">
-          <Link to="/atendimento/fluxos">
-            <ChevronLeft className="h-5 w-5" />
-          </Link>
-        </Button>
-        <Input
-          value={nome}
-          onChange={(e) => setNome(e.target.value.slice(0, 80))}
-          disabled={somenteLeitura}
-          className="h-9 w-44 sm:w-64"
-          aria-label="Nome do fluxo"
-        />
-        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          {estadoSalvo === "salvando" || estadoSalvo === "pendente" ? (
-            <>
-              <CloudUpload className="h-3.5 w-3.5" /> Salvando…
-            </>
-          ) : estadoSalvo === "erro" ? (
-            <span className="text-destructive">Não salvou. Confira a internet.</span>
-          ) : (
-            <>
-              <Check className="h-3.5 w-3.5" /> Rascunho salvo
-            </>
-          )}
-        </span>
-        <div className="ml-auto flex items-center gap-2">
-          {!somenteLeitura ? (
+      <header className="relative z-20 border-b border-white/[0.06] bg-card/70 backdrop-blur-xl">
+        <div className="flex items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-3">
+          <Button
+            asChild
+            size="icon"
+            variant="ghost"
+            className="shrink-0 rounded-xl"
+            aria-label="Voltar para os fluxos"
+          >
+            <Link to="/atendimento/fluxos">
+              <ChevronLeft className="h-5 w-5" />
+            </Link>
+          </Button>
+          <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 ring-1 ring-primary/30 sm:flex">
+            <Workflow className="h-[18px] w-[18px] text-primary" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <input
+              value={nome}
+              onChange={(e) => setNome(e.target.value.slice(0, 80))}
+              disabled={somenteLeitura}
+              placeholder="Nome do fluxo"
+              aria-label="Nome do fluxo"
+              className="w-full max-w-72 truncate rounded-lg bg-transparent px-1.5 py-0.5 text-[15px] font-semibold tracking-tight outline-none transition-colors placeholder:text-muted-foreground hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-primary/50 disabled:hover:bg-transparent"
+            />
+            <div className="flex min-w-0 items-center gap-2 px-1.5 text-[11px] text-muted-foreground">
+              <EstadoSalvo estado={estadoSalvo} />
+              <span aria-hidden className="h-1 w-1 shrink-0 rounded-full bg-white/20" />
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "h-1.5 w-1.5 shrink-0 rounded-full",
+                    publicadoEm ? "bg-emerald-400" : "bg-amber-400",
+                  )}
+                />
+                <span className="truncate">
+                  {publicadoEm ? (
+                    <>
+                      <span className="hidden sm:inline">Publicado em </span>
+                      {new Date(publicadoEm).toLocaleString("pt-BR", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}
+                    </>
+                  ) : (
+                    <>
+                      Não publicado
+                      <span className="hidden md:inline">: o robô ainda não usa este fluxo</span>
+                    </>
+                  )}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {!somenteLeitura ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 rounded-xl px-2.5"
+                onClick={() => {
+                  setFluxo((f) => organizar(f));
+                  setTimeout(() => fitView({ padding: 0.2, maxZoom: 1, duration: 300 }), 50);
+                }}
+                title="Arruma os blocos em camadas a partir do Início"
+                aria-label="Organizar"
+              >
+                <LayoutGrid className="h-4 w-4 lg:mr-1.5" />
+                <span className="hidden lg:inline">Organizar</span>
+              </Button>
+            ) : null}
             <Button
-              variant="ghost"
+              variant="outline"
               size="sm"
-              onClick={() => {
-                setFluxo((f) => organizar(f));
-                setTimeout(() => fitView({ padding: 0.2, maxZoom: 1, duration: 300 }), 50);
-              }}
-              title="Arruma os blocos em camadas a partir do Início"
-            >
-              <LayoutGrid className="mr-1.5 h-4 w-4" />
-              Organizar
-            </Button>
-          ) : null}
-          <Button
-            variant={simulando ? "secondary" : "outline"}
-            size="sm"
-            onClick={() => {
-              setSimulando((v) => !v);
-              setSelecionado(null);
-            }}
-            title="Converse com o robô usando este rascunho"
-          >
-            <MessageCircle className="mr-1.5 h-4 w-4" />
-            Testar
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setVerProblemas((v) => !v)}
-            className={cn(erros.length && "border-destructive/50 text-destructive")}
-          >
-            <AlertTriangle className="mr-1.5 h-4 w-4" />
-            {erros.length ? `${erros.length} pendência${erros.length > 1 ? "s" : ""}` : "Conferir"}
-          </Button>
-          {!somenteLeitura ? (
-            <Button size="sm" onClick={publicarAgora} disabled={publicando}>
-              {publicando ? (
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-              ) : (
-                <Rocket className="mr-1.5 h-4 w-4" />
+              className={cn(
+                "h-9 rounded-xl border-white/10 bg-white/[0.03] px-2.5",
+                simulando && "border-emerald-500/50 bg-emerald-500/10 text-emerald-300",
               )}
-              Publicar
+              onClick={() => {
+                setSimulando((v) => !v);
+                setSelecionado(null);
+              }}
+              title="Converse com o robô usando este rascunho"
+              aria-label="Testar"
+              aria-pressed={simulando}
+            >
+              <MessageCircle className="h-4 w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Testar</span>
             </Button>
-          ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setVerProblemas((v) => !v)}
+              className={cn(
+                "relative h-9 rounded-xl border-white/10 bg-white/[0.03] px-2.5",
+                erros.length && "border-destructive/50 text-destructive",
+              )}
+              aria-label={erros.length ? `${erros.length} pendências` : "Conferir"}
+              aria-pressed={verProblemas}
+            >
+              <AlertTriangle className="h-4 w-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">
+                {erros.length
+                  ? `${erros.length} pendência${erros.length > 1 ? "s" : ""}`
+                  : "Conferir"}
+              </span>
+              {erros.length ? (
+                <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white sm:hidden">
+                  {erros.length}
+                </span>
+              ) : null}
+            </Button>
+            {!somenteLeitura ? (
+              <Button
+                size="sm"
+                onClick={publicarAgora}
+                disabled={publicando}
+                aria-label="Publicar"
+                className="h-9 rounded-xl bg-[image:var(--gradient-primary)] px-3 font-semibold text-primary-foreground shadow-[var(--shadow-glow)] transition hover:brightness-110"
+              >
+                {publicando ? (
+                  <Loader2 className="h-4 w-4 animate-spin sm:mr-1.5" />
+                ) : (
+                  <Rocket className="h-4 w-4 sm:mr-1.5" />
+                )}
+                <span className="hidden sm:inline">Publicar</span>
+              </Button>
+            ) : null}
+          </div>
         </div>
-        <p className="w-full text-[11px] text-muted-foreground sm:w-auto">
-          {publicadoEm
-            ? `Publicado em ${new Date(publicadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
-            : "Ainda não publicado: o robô não usa este fluxo."}
-        </p>
       </header>
 
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* paleta */}
+        {/* paleta: coluna no computador, faixa de baixo no celular */}
         {!somenteLeitura ? (
-          <aside className="order-2 flex shrink-0 gap-2 overflow-x-auto border-t p-2 lg:order-1 lg:w-52 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-t-0">
-            <p className="hidden px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground lg:block">
-              Arraste para a tela
-            </p>
-            {PALETA.map((tipo) => {
-              const v = VISUAL_BLOCOS[tipo];
-              const Icone = v.icone;
-              return (
-                <button
-                  key={tipo}
-                  type="button"
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(TIPO_ARRASTO, tipo);
-                    e.dataTransfer.effectAllowed = "move";
-                  }}
-                  onClick={() => tocarNaPaleta(tipo)}
-                  title={v.ajuda}
-                  className="flex shrink-0 cursor-grab items-center gap-2 rounded-lg border bg-card px-2.5 py-2 text-left text-sm hover:border-primary/50 active:cursor-grabbing"
-                >
-                  <span
-                    className={cn("flex h-7 w-7 items-center justify-center rounded-md", v.cor)}
-                  >
-                    <Icone className="h-4 w-4" />
-                  </span>
-                  <span className="whitespace-nowrap">{NOMES_BLOCOS[tipo]}</span>
-                </button>
-              );
-            })}
+          <aside className="relative order-2 shrink-0 border-t border-white/[0.06] bg-card/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:order-1 lg:w-64 lg:border-r lg:border-t-0 lg:bg-card/40 lg:pb-0">
+            <div className="hidden px-4 pb-2 pt-4 lg:block">
+              <p className="text-sm font-semibold tracking-tight">Blocos</p>
+              <p className="text-[11px] text-muted-foreground">
+                Arraste para o desenho ou clique para adicionar.
+              </p>
+            </div>
+            <div className="flex gap-2 overflow-x-auto px-2 py-2 [scrollbar-width:none] lg:h-[calc(100%-4.5rem)] lg:flex-col lg:gap-0 lg:overflow-y-auto lg:overflow-x-hidden lg:px-3 lg:pb-4 [&::-webkit-scrollbar]:hidden">
+              {GRUPOS_PALETA.map((g) => (
+                <div key={g.titulo} className="contents lg:block lg:pt-3">
+                  <p className="hidden px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80 lg:block">
+                    {g.titulo}
+                  </p>
+                  <div className="contents lg:flex lg:flex-col lg:gap-1.5">
+                    {g.tipos
+                      .filter((t) => PALETA.includes(t))
+                      .map((tipo) => (
+                        <ItemPaleta key={tipo} tipo={tipo} onTocar={() => tocarNaPaleta(tipo)} />
+                      ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-card to-transparent lg:hidden"
+            />
           </aside>
         ) : null}
 
         {/* tela do desenho */}
         <div
           ref={tela}
-          className="relative order-1 min-h-0 flex-1 lg:order-2"
+          className="atd-fluxo relative order-1 min-h-0 flex-1 overflow-hidden lg:order-2"
           onDragOver={(e) => {
             e.preventDefault();
             e.dataTransfer.dropEffect = "move";
           }}
           onDrop={soltar}
         >
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,oklch(0.78_0.16_75/0.07),transparent_70%)]"
+          />
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -408,40 +551,107 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
             nodesDraggable={!somenteLeitura}
             nodesConnectable={!somenteLeitura}
             deleteKeyCode={somenteLeitura ? null : ["Backspace", "Delete"]}
-            fitView
+            fitView={!estreito}
             fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+            onInit={() => {
+              if (!estreito) return;
+              const i = fluxo.blocos.findIndex((b) => b.tipo === "inicio");
+              const p = posicaoDe(fluxo.blocos[Math.max(i, 0)], Math.max(i, 0));
+              const largura = tela.current?.clientWidth ?? 390;
+              const zoom = Math.min(1, Math.max(0.55, (largura - 48) / 300));
+              setCenter(p.x + 128, p.y + (tela.current?.clientHeight ?? 600) / 2 / zoom - 40, {
+                zoom,
+              });
+            }}
             minZoom={0.2}
             proOptions={{ hideAttribution: true }}
+            colorMode="dark"
+            connectionLineType={ConnectionLineType.SmoothStep}
           >
-            <Background gap={20} />
-            <Controls showInteractive={false} />
-            <MiniMap pannable zoomable className="!hidden md:!block" />
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={22}
+              size={1.4}
+              color="oklch(1 0 0 / 0.1)"
+            />
+            <Controls showInteractive={false} className="max-md:!hidden" />
+            <MiniMap
+              pannable
+              zoomable
+              nodeColor={(n) => VISUAL_BLOCOS[(n as NoFluxo).data.bloco.tipo].hex}
+              nodeStrokeWidth={0}
+              nodeBorderRadius={10}
+              className="!hidden md:!block"
+            />
           </ReactFlow>
 
+          {vazio && !somenteLeitura ? (
+            <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4 lg:bottom-10">
+              <div className="flex max-w-sm items-center gap-3 rounded-2xl border border-white/10 bg-card/90 px-4 py-3 shadow-[var(--shadow-elegant)] backdrop-blur-xl">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 ring-1 ring-primary/30">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                </span>
+                <p className="text-xs text-muted-foreground">
+                  <span className="block text-sm font-medium text-foreground">
+                    Monte o atendimento
+                  </span>
+                  <span className="hidden lg:inline">Arraste um bloco da coluna ao lado</span>
+                  <span className="lg:hidden">Toque num bloco da faixa de baixo</span> e ligue as
+                  bolinhas para criar os caminhos.
+                </p>
+              </div>
+            </div>
+          ) : null}
+
           {verProblemas ? (
-            <div className="absolute left-3 top-3 z-10 max-h-[50%] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-xl border bg-card p-3 shadow-lg">
-              <p className="mb-2 text-sm font-medium">
-                {problemas.length ? "Conferência do fluxo" : "Tudo certo para publicar ✅"}
-              </p>
-              <ul className="space-y-1.5 text-xs">
-                {problemas.map((p, i) => (
-                  <li key={i}>
-                    <button
-                      type="button"
-                      className={cn(
-                        "text-left hover:underline",
-                        p.nivel === "erro"
-                          ? "text-destructive"
-                          : "text-amber-700 dark:text-amber-300",
-                      )}
-                      onClick={() => p.bloco && setSelecionado(p.bloco)}
-                    >
-                      {p.nivel === "erro" ? "● " : "○ "}
-                      {p.mensagem}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+            <div className="absolute left-3 top-3 z-10 flex max-h-[60%] w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-card/90 shadow-[var(--shadow-elegant)] backdrop-blur-xl">
+              <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2.5">
+                {problemas.length ? (
+                  <AlertTriangle className="h-4 w-4 text-amber-400" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                )}
+                <p className="flex-1 text-sm font-semibold">
+                  {problemas.length ? "Conferência do fluxo" : "Tudo certo para publicar"}
+                </p>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7 rounded-lg"
+                  onClick={() => setVerProblemas(false)}
+                  aria-label="Fechar a conferência"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              {problemas.length ? (
+                <ul className="space-y-1 overflow-y-auto p-2 text-xs">
+                  {problemas.map((p, i) => (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5"
+                        onClick={() => p.bloco && setSelecionado(p.bloco)}
+                      >
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "mt-1 h-1.5 w-1.5 shrink-0 rounded-full",
+                            p.nivel === "erro" ? "bg-destructive" : "bg-amber-400",
+                          )}
+                        />
+                        <span className={p.nivel === "erro" ? "text-red-300" : "text-amber-200/90"}>
+                          {p.mensagem}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-3 py-3 text-xs text-muted-foreground">
+                  Nenhuma pendência. Publique quando quiser que o robô use este fluxo.
+                </p>
+              )}
             </div>
           ) : null}
         </div>
@@ -450,7 +660,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
         {simulando ? (
           <aside
             className={cn(
-              "fixed inset-0 z-30 bg-background lg:static lg:order-3 lg:w-96 lg:border-l",
+              "fixed inset-0 z-30 bg-background lg:static lg:order-3 lg:w-96 lg:border-l lg:border-white/[0.06] lg:bg-card/40",
               bloco && "hidden",
             )}
           >
@@ -471,28 +681,95 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
 
         {/* painel do bloco: lateral no computador, gaveta de baixo no celular */}
         {bloco ? (
-          <aside className="fixed inset-x-0 bottom-0 z-20 max-h-[70dvh] rounded-t-2xl border-t bg-background shadow-2xl lg:static lg:order-3 lg:max-h-none lg:w-96 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none">
-            <PainelBloco
-              key={bloco.id}
-              bloco={bloco}
-              blocos={fluxo.blocos}
-              outrosFluxos={inicial.outros}
-              problemas={problemas.filter((p) => p.bloco === bloco.id)}
-              empresaId={inicial.empresaId}
-              pix={pix}
-              onMudar={(b) => !somenteLeitura && setFluxo((f) => atualizarBloco(f, b))}
-              onExcluir={() => {
-                setFluxo((f) => removerBlocos(f, [bloco.id]));
-                setSelecionado(null);
-              }}
-              onFechar={() => setSelecionado(null)}
-              onConfigurarPix={() => setDialogoPix(true)}
+          <aside className="fixed inset-x-0 bottom-0 z-20 flex max-h-[72dvh] flex-col rounded-t-3xl border-t border-white/10 bg-card shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.8)] lg:static lg:order-3 lg:max-h-none lg:w-96 lg:rounded-none lg:border-l lg:border-t-0 lg:border-white/[0.06] lg:bg-card/40 lg:shadow-none">
+            <span
+              aria-hidden
+              className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/15 lg:hidden"
             />
+            <div className="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)] lg:pb-0">
+              <PainelBloco
+                key={bloco.id}
+                bloco={bloco}
+                blocos={fluxo.blocos}
+                outrosFluxos={inicial.outros}
+                problemas={problemas.filter((p) => p.bloco === bloco.id)}
+                empresaId={inicial.empresaId}
+                pix={pix}
+                onMudar={(b) => !somenteLeitura && setFluxo((f) => atualizarBloco(f, b))}
+                onExcluir={() => {
+                  setFluxo((f) => removerBlocos(f, [bloco.id]));
+                  setSelecionado(null);
+                }}
+                onFechar={() => setSelecionado(null)}
+                onConfigurarPix={() => setDialogoPix(true)}
+              />
+            </div>
           </aside>
         ) : null}
       </div>
 
       <DialogoPix aberto={dialogoPix} onAberto={setDialogoPix} atual={pix} onSalvo={setPix} />
     </div>
+  );
+}
+
+function EstadoSalvo({ estado }: { estado: "salvo" | "pendente" | "salvando" | "erro" }) {
+  if (estado === "erro")
+    return (
+      <span className="flex shrink-0 items-center gap-1 text-red-300">
+        <AlertTriangle className="h-3 w-3" />
+        <span>
+          Não salvou<span className="hidden sm:inline">. Confira a internet</span>
+        </span>
+      </span>
+    );
+  if (estado === "salvando" || estado === "pendente")
+    return (
+      <span className="flex shrink-0 items-center gap-1">
+        <Loader2 className="h-3 w-3 animate-spin" />
+        Salvando…
+      </span>
+    );
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-emerald-300/90">
+      <Check className="h-3 w-3" />
+      Salvo
+    </span>
+  );
+}
+
+/** Um tipo de bloco na paleta: arrasta para o desenho ou toca para pôr no meio da tela. */
+function ItemPaleta({ tipo, onTocar }: { tipo: TipoBloco; onTocar: () => void }) {
+  const v = VISUAL_BLOCOS[tipo];
+  const Icone = v.icone;
+  return (
+    <button
+      type="button"
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(TIPO_ARRASTO, tipo);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onClick={onTocar}
+      title={v.ajuda}
+      className="group flex shrink-0 cursor-grab items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-left transition-all hover:-translate-y-px hover:border-white/20 hover:bg-white/[0.06] hover:shadow-[0_8px_24px_-12px_rgb(0_0_0/0.8)] active:cursor-grabbing active:scale-[0.98] lg:w-full"
+    >
+      <span
+        className={cn(
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-white/10",
+          v.cor,
+        )}
+      >
+        <Icone className="h-4 w-4" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block whitespace-nowrap text-sm font-medium lg:truncate">
+          {NOMES_BLOCOS[tipo]}
+        </span>
+        <span className="hidden truncate text-[11px] text-muted-foreground lg:block">
+          {v.ajuda}
+        </span>
+      </span>
+    </button>
   );
 }
