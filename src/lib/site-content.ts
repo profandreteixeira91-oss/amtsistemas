@@ -323,3 +323,121 @@ export const WHATSAPP_FAQ: Faq[] = [
     a: "Sim, todo o Brasil. A configuração e o treinamento da equipe são feitos à distância.",
   },
 ];
+
+/* AMT Atende (/amt-atende): só o que o sistema já faz. Ao mudar uma tela do /atendimento, confira estes textos. */
+
+export const ATENDE_RESUMO =
+  "Robô de atendimento para o WhatsApp da empresa: você monta as respostas num fluxograma de arrastar e soltar (ou parte de um modelo pronto), conecta o número pelo QR Code e o robô responde na hora quem escreve, com texto, foto, vídeo, PDF, localização e PIX. Quando precisa de gente, a equipe assume a conversa pelo painel.";
+
+export const ATENDE_RECURSOS: ServicoItem[] = [
+  {
+    titulo: "Fluxograma de arrastar e soltar",
+    texto:
+      "Monte o atendimento em blocos ligados por setas: mensagem, menu de opções, pergunta, condição e passar para a equipe. Sem programar.",
+  },
+  {
+    titulo: "Modelos por tipo de negócio",
+    texto:
+      "Comece de um fluxo pronto para pousada, passeio e receptivo, restaurante ou comércio e serviços, e ajuste com os seus textos e preços.",
+  },
+  {
+    titulo: "Foto, vídeo, áudio, PDF e localização",
+    texto:
+      "Mande o cardápio em PDF, fotos dos quartos, o vídeo do passeio, um áudio ou o ponto no mapa, no meio do fluxo.",
+  },
+  {
+    titulo: "PIX com QR Code e copia e cola",
+    texto:
+      "O robô gera o PIX na chave da sua empresa, com o valor certo, QR Code e copia e cola. O dinheiro cai direto na sua conta, sem taxa nossa.",
+  },
+  {
+    titulo: "Horário de atendimento",
+    texto:
+      "Defina os dias e horários da equipe. O fluxo sabe se está dentro ou fora do horário e, fora dele, avisa o cliente quando a equipe volta.",
+  },
+  {
+    titulo: "Caixa de conversas para a equipe",
+    texto:
+      "Todas as conversas num só lugar. A equipe assume quando precisa, responde pelo painel ou pelo celular, e devolve ao robô quando termina.",
+  },
+  {
+    titulo: "Simulador antes de publicar",
+    texto:
+      "Teste o fluxo como se fosse o cliente, no próprio editor, antes de ligar no WhatsApp de verdade.",
+  },
+  {
+    titulo: "Etiquetas e anotações",
+    texto:
+      "O robô marca etiquetas pelo caminho (reserva, orçamento, dúvida) e a equipe anota o que precisa em cada contato.",
+  },
+  {
+    titulo: "No computador e no celular",
+    texto:
+      "O painel abre no navegador, no computador ou no celular, com login para cada pessoa da equipe.",
+  },
+];
+
+export const ATENDE_SEGMENTOS: ServicoItem[] = [
+  {
+    titulo: "Pousadas",
+    texto:
+      "Pergunta as datas e o número de hóspedes, manda fotos e valores e passa o pedido de reserva para a equipe confirmar.",
+  },
+  {
+    titulo: "Passeios e receptivos",
+    texto:
+      "Mostra os roteiros, horários e pontos de encontro, pergunta a data e pode cobrar o sinal por PIX.",
+  },
+  {
+    titulo: "Restaurantes",
+    texto:
+      "Envia o cardápio em PDF, o horário e a localização, e chama a equipe para reservas e pedidos.",
+  },
+  {
+    titulo: "Comércio e serviços",
+    texto:
+      "Responde preços e dúvidas frequentes, gera o PIX e avisa a equipe para conferir o comprovante.",
+  },
+];
+
+export const ATENDE_CUIDADOS: string[] = [
+  "Só responde quem escreve: nada de disparo em massa nem mensagem para quem não pediu.",
+  "Responde exatamente o que você escreveu. Não há inteligência artificial inventando preço ou regra.",
+  "A equipe assume a conversa quando quiser, e o robô fica quieto nela até a equipe devolver, por no máximo 12 horas.",
+  "O seu número continua no seu celular: o AMT Atende entra como um aparelho conectado, como o WhatsApp Web.",
+];
+
+export const ATENDE_FAQ: Faq[] = [
+  {
+    q: "Preciso de um número novo de WhatsApp?",
+    a: "Não. O AMT Atende usa o número que a empresa já tem, comum ou Business. Você conecta lendo um QR Code, como no WhatsApp Web, e o número continua funcionando no celular.",
+  },
+  {
+    q: "O robô usa inteligência artificial?",
+    a: "Não. Ele responde exatamente o que você montou no fluxograma, então nunca inventa preço, horário ou regra. O cliente escolhe as opções do menu ou digita a palavra da opção.",
+  },
+  {
+    q: "E quando o cliente precisa falar com uma pessoa?",
+    a: "O fluxo pode passar a conversa para a equipe a qualquer momento. A conversa aparece na caixa do painel; quem atende pelo painel ou responde pelo próprio celular pausa o robô naquela conversa. Ele volta quando a equipe devolve, ou sozinho depois de 12 horas.",
+  },
+  {
+    q: "Tem risco de bloqueio do WhatsApp?",
+    a: "A conexão por QR Code não é a API oficial da Meta, então nenhum sistema desse tipo consegue garantir que não haja bloqueio. O AMT Atende reduz o risco porque só responde quem escreve, com pausa entre as mensagens, e nunca faz disparo em massa.",
+  },
+  {
+    q: "Como funciona o PIX?",
+    a: "Você cadastra a chave PIX da empresa e o robô gera o QR Code e o copia e cola com o valor, direto para a sua conta. A AMT não cobra taxa sobre esses pagamentos.",
+  },
+  {
+    q: "Quanto custa e como pago?",
+    a: "O teste é grátis por 14 dias, sem cartão. Depois, o plano Essencial custa R$ 97 por mês ou R$ 970 por ano, pago por PIX, cartão ou boleto pelo Mercado Pago. Não há fidelidade: cancelando, o robô responde até o fim do período pago.",
+  },
+  {
+    q: "Funciona no Instagram?",
+    a: "Ainda não. O Direct do Instagram vai entrar no plano Profissional. Hoje o AMT Atende funciona no WhatsApp.",
+  },
+  {
+    q: "O que acontece se o teste acabar e eu não assinar?",
+    a: "O robô para de responder, mas os fluxos, os contatos e as conversas ficam guardados. Assinando, ele volta como estava.",
+  },
+];

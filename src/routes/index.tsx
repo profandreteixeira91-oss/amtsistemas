@@ -1,15 +1,18 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Globe,
-  Info,
   Layers,
   MessageCircle,
   Monitor,
   Palette,
+  Pause,
+  Play,
   ShieldCheck,
   ShoppingCart,
   Smartphone,
@@ -24,6 +27,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { AtendeCardVisual } from "@/components/site/atende-visual";
 import { ContactSection } from "@/components/site/contact-section";
 import { SiteShell } from "@/components/site/layout";
 import { CTA_LG, WHATSAPP_URL, openSiteChat } from "@/components/site/site-config";
@@ -144,14 +148,16 @@ type Sistema = {
   logo: string;
   /** Logomarca horizontal (nome escrito): o selo do card fica largo em vez de quadrado. */
   logoLargo?: boolean;
-  screenshot: string;
-  screenshotSrcSet: string;
+  /** Print do sistema; sem print, `visual` desenha a ilustração. */
+  screenshot?: string;
+  screenshotSrcSet?: string;
+  visual?: "atende";
   /** Sem url: projeto de cliente sem página pública (os detalhes não têm link). */
   url?: string;
   /** Texto do link nos detalhes. */
   cta?: string;
   /** Página deste site: o link abre na mesma aba, pelo roteador. */
-  interno?: "/optione" | "/viva-rota-dos-milagres";
+  interno?: "/optione" | "/viva-rota-dos-milagres" | "/amt-atende";
   /** Sistema feito sob medida para um cliente (portfólio), não um produto da AMT. */
   cliente?: boolean;
   /** Loja virtual (não entra como software nos dados estruturados). */
@@ -197,6 +203,24 @@ const sistemas: Sistema[] = [
       "/assets/screenshot-dojo-manager-painel-640.webp 640w, /assets/screenshot-dojo-manager-painel.webp 1284w",
     url: "https://amtdojomanager.com.br/dojo",
     cta: "Conhecer o Dojo Manager",
+  },
+  {
+    nome: "AMT Atende",
+    segmento: "Chatbot de WhatsApp · Web",
+    descricao:
+      "Robô de atendimento para o WhatsApp da empresa, montado num fluxograma de arrastar e soltar.",
+    destaques: [
+      "Modelos para pousada, passeio, restaurante e comércio",
+      "Foto, vídeo, PDF, localização e PIX no fluxo",
+      "Caixa de conversas para a equipe assumir",
+      "Horário de atendimento e simulador",
+    ],
+    logo: "/brand/amt-simbolo.webp",
+    visual: "atende",
+    url: "/amt-atende",
+    cta: "Conhecer o AMT Atende",
+    interno: "/amt-atende",
+    selo: "Teste grátis de 14 dias",
   },
   {
     nome: "Viva Rota dos Milagres",
@@ -506,20 +530,8 @@ function Servicos() {
 /* -------------------- SISTEMAS EM OPERAÇÃO -------------------- */
 
 function Sistemas() {
-  // Detalhes abertos por toque ou teclado (no computador, o mouse mostra pelo hover). Um por vez; tocar fora fecha.
-  const [aberto, setAberto] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!aberto) return;
-    const fechar = (e: PointerEvent) => {
-      if (!(e.target as Element).closest?.("[data-sistema-card]")) setAberto(null);
-    };
-    document.addEventListener("pointerdown", fechar);
-    return () => document.removeEventListener("pointerdown", fechar);
-  }, [aberto]);
-
   return (
-    <Section id="sistemas" labelledBy="sistemas-titulo" className="sm:py-28">
+    <Section id="sistemas" labelledBy="sistemas-titulo" className="overflow-hidden sm:py-28">
       {/* Âncora antiga, mantida para links já divulgados. */}
       <span id="solucoes" aria-hidden className="absolute -top-20" />
       <Reveal>
@@ -530,155 +542,242 @@ function Sistemas() {
           description="A melhor referência do que podemos construir para você."
         />
       </Reveal>
-      <div className="mt-12 grid items-start gap-6 md:grid-cols-2">
-        {sistemas.map((s, i) => (
-          <Reveal key={s.nome} delay={i * 0.06} className="h-full">
-            <SistemaCard
-              sistema={s}
-              aberto={aberto === s.nome}
-              onToggle={() => setAberto((atual) => (atual === s.nome ? null : s.nome))}
-            />
-          </Reveal>
-        ))}
-      </div>
+      <CarrosselSistemas itens={sistemas} />
     </Section>
   );
 }
 
-function SistemaCard({
-  sistema: s,
-  aberto,
-  onToggle,
-}: {
-  sistema: Sistema;
-  aberto: boolean;
-  onToggle: () => void;
-}) {
-  const detalhesId = useId();
-  // Clique de mouse não alterna: no computador os detalhes já aparecem ao passar o mouse.
-  const ponteiro = useRef("");
-  const alternar = () => {
-    if (ponteiro.current !== "mouse") onToggle();
+/** Pixels por segundo da faixa andando sozinha. */
+const VELOCIDADE = 36;
+
+/**
+ * Faixa horizontal que anda sozinha e devagar, em laço (a lista aparece duas vezes; a segunda cópia é só visual).
+ * Para com o mouse ou o foco do teclado em cima, ao arrastar (volta sozinha depois), fora da tela, com a aba
+ * escondida ou pelo botão de pausa. Quem pediu menos animação no sistema vê a faixa parada, com as setas.
+ */
+function CarrosselSistemas({ itens }: { itens: Sistema[] }) {
+  const faixa = useRef<HTMLDivElement>(null);
+  const primeira = useRef<HTMLUListElement>(null);
+  const [pausado, setPausado] = useState(false);
+  const [reduzido, setReduzido] = useState(false);
+  const segurando = useRef({ hover: false, foco: false, toqueAte: 0, visivel: true });
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const aplicar = () => setReduzido(mq.matches);
+    aplicar();
+    mq.addEventListener("change", aplicar);
+    return () => mq.removeEventListener("change", aplicar);
+  }, []);
+
+  useEffect(() => {
+    const el = faixa.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => {
+      segurando.current.visivel = e.isIntersecting;
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const el = faixa.current;
+    const lista = primeira.current;
+    if (!el || !lista || pausado || reduzido) return;
+    let pos = el.scrollLeft;
+    let antes = performance.now();
+    let quadro = 0;
+    const passo = (agora: number) => {
+      const dt = Math.min(64, agora - antes) / 1000;
+      antes = agora;
+      const h = segurando.current;
+      const parado = h.hover || h.foco || !h.visivel || document.hidden || Date.now() < h.toqueAte;
+      if (parado) {
+        pos = el.scrollLeft;
+      } else {
+        // Largura de uma volta: a primeira lista e o espaço até a segunda.
+        const volta =
+          lista.offsetWidth + parseFloat(getComputedStyle(lista.parentElement!).columnGap || "0");
+        pos += VELOCIDADE * dt;
+        if (pos >= volta) pos -= volta;
+        el.scrollLeft = pos;
+      }
+      quadro = requestAnimationFrame(passo);
+    };
+    quadro = requestAnimationFrame(passo);
+    return () => cancelAnimationFrame(quadro);
+  }, [pausado, reduzido]);
+
+  const segurarPorToque = () => {
+    segurando.current.toqueAte = Date.now() + 4000;
   };
 
-  const linkClasse =
-    "inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-[var(--brand-navy)] transition-colors hover:bg-[var(--brand-teal-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--brand-navy)]";
+  const mover = (direcao: 1 | -1) => {
+    const el = faixa.current;
+    const card = el?.querySelector<HTMLElement>("[data-slide]");
+    if (!el || !card) return;
+    segurarPorToque();
+    el.scrollBy({
+      left: direcao * (card.offsetWidth + 20),
+      behavior: reduzido ? "auto" : "smooth",
+    });
+  };
+
+  const andando = !pausado && !reduzido;
+  const botao =
+    "inline-flex h-10 w-10 items-center justify-center rounded-full border border-[var(--border)] bg-white text-[var(--brand-navy)] shadow-sm transition-colors hover:bg-[var(--brand-teal-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-teal)]";
 
   return (
-    <article
-      data-sistema-card
-      data-aberto={aberto ? "" : undefined}
-      onPointerDown={(e) => {
-        ponteiro.current = e.pointerType;
-      }}
-      className="group relative h-full overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-[var(--shadow-card)] transition-shadow duration-300 hover:shadow-[var(--shadow-lift)]"
+    <div
+      className="mt-12"
+      role="region"
+      aria-roledescription="carrossel"
+      aria-label="Sistemas desenvolvidos pela AMT"
     >
-      <div className="relative aspect-[16/10] overflow-hidden border-b border-[var(--border)] bg-[var(--section-alt)]">
-        <img
-          src={s.screenshot}
-          srcSet={s.screenshotSrcSet}
-          sizes="(min-width: 1280px) 590px, (min-width: 768px) 50vw, calc(100vw - 2.5rem)"
-          alt={`Tela do ${s.nome}`}
-          loading="lazy"
-          className="h-full w-full object-cover object-left-top"
-        />
-        <span
-          aria-hidden
-          className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-navy)]/90 px-3 py-1.5 text-xs font-semibold text-white shadow-sm backdrop-blur"
+      <div className="mb-5 flex items-center justify-end gap-2">
+        {!reduzido ? (
+          <button
+            type="button"
+            className={botao}
+            onClick={() => setPausado((p) => !p)}
+            aria-label={andando ? "Pausar o carrossel" : "Continuar o carrossel"}
+          >
+            {andando ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className={botao}
+          onClick={() => mover(-1)}
+          aria-label="Sistema anterior"
         >
-          <Info className="h-3.5 w-3.5" />
-          {aberto ? "Ocultar detalhes" : "Ver detalhes"}
-        </span>
-      </div>
-      <div className="flex items-center gap-4 p-5 sm:p-6">
-        <span
-          className={`flex h-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border)] bg-white ${s.logoLargo ? "px-2 sm:px-2.5" : "w-11"}`}
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          className={botao}
+          onClick={() => mover(1)}
+          aria-label="Próximo sistema"
         >
-          <img
-            src={s.logo}
-            alt=""
-            className={s.logoLargo ? "h-6 w-auto object-contain sm:h-7" : "h-8 w-8 object-contain"}
-            loading="lazy"
-          />
-        </span>
-        <div className="min-w-0">
-          <h3 className="text-lg font-semibold text-[var(--brand-navy)]">{s.nome}</h3>
-          <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--brand-teal)]">
-            {s.segmento}
-          </p>
-        </div>
+          <ChevronRight className="h-5 w-5" />
+        </button>
       </div>
-
-      {/* Botão do card inteiro: toque (celular) e teclado abrem e fecham os detalhes. */}
-      <button
-        type="button"
-        onClick={alternar}
-        onKeyDown={(e) => {
-          if (e.key === "Escape" && aberto) onToggle();
-        }}
-        aria-expanded={aberto}
-        aria-controls={detalhesId}
-        aria-label={`${aberto ? "Fechar" : "Ver"} detalhes do ${s.nome}`}
-        className="absolute inset-0 z-10 cursor-default rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-teal)] focus-visible:ring-offset-2"
-      />
-
       <div
-        id={detalhesId}
-        onClick={(e) => {
-          if (!(e.target as Element).closest("a")) alternar();
+        ref={faixa}
+        onPointerEnter={(e) => {
+          if (e.pointerType === "mouse") segurando.current.hover = true;
         }}
-        className={[
-          // Toque (celular e tablet): os detalhes abrem embaixo do card, que cresce; nada fica cortado.
-          "relative z-20 grid grid-rows-[0fr] bg-[var(--brand-navy)] text-white transition-[grid-template-rows,opacity,translate] duration-300 ease-out group-data-[aberto]:grid-rows-[1fr] motion-reduce:transition-none",
-          // Mouse (computador): os detalhes cobrem o card ao passar o mouse (ou com o foco do teclado).
-          "[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:absolute [@media(hover:hover)]:inset-0 [@media(hover:hover)]:translate-y-3 [@media(hover:hover)]:grid-rows-[1fr] [@media(hover:hover)]:opacity-0",
-          "group-hover:pointer-events-auto group-hover:translate-y-0 group-hover:opacity-100",
-          "[@media(hover:hover)]:group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:group-has-[:focus-visible]:translate-y-0 [@media(hover:hover)]:group-has-[:focus-visible]:opacity-100",
-          "[@media(hover:hover)]:group-data-[aberto]:pointer-events-auto [@media(hover:hover)]:group-data-[aberto]:translate-y-0 [@media(hover:hover)]:group-data-[aberto]:opacity-100",
-        ].join(" ")}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") segurando.current.hover = false;
+        }}
+        onPointerDown={segurarPorToque}
+        onWheel={segurarPorToque}
+        onTouchMove={segurarPorToque}
+        onFocus={() => {
+          segurando.current.foco = true;
+        }}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) segurando.current.foco = false;
+        }}
+        className="-mx-5 overflow-x-auto px-5 pb-4 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden [mask-image:linear-gradient(90deg,transparent,#000_2rem,#000_calc(100%-2rem),transparent)]"
       >
-        <div className="min-h-0 overflow-hidden [@media(hover:hover)]:overflow-y-auto">
-          <div className="flex h-full flex-col p-6 sm:p-7">
-            <p className="hidden text-xs font-semibold uppercase tracking-[0.12em] text-[var(--brand-teal-soft)] [@media(hover:hover)]:block">
-              {s.nome} · {s.segmento}
-            </p>
-            <p className="text-[15px] leading-6 text-white/90 [@media(hover:hover)]:mt-3">
-              {s.descricao}
-            </p>
-            <ul className="mt-4 space-y-2">
-              {s.destaques.map((d) => (
-                <li key={d} className="flex gap-2.5 text-sm leading-5 text-white/85">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-teal)]" />
-                  {d}
+        <div className="flex w-max gap-5">
+          <ul ref={primeira} className="flex gap-5">
+            {itens.map((s) => (
+              <li key={s.nome} data-slide>
+                <SistemaSlide sistema={s} />
+              </li>
+            ))}
+          </ul>
+          {/* Cópia para o laço: só visual, fora do leitor de tela e do teclado. */}
+          {!reduzido ? (
+            <ul className="flex gap-5" aria-hidden inert>
+              {itens.map((s) => (
+                <li key={s.nome}>
+                  <SistemaSlide sistema={s} />
                 </li>
               ))}
             </ul>
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-5">
-              {s.selo ? (
-                <span className="rounded-full border border-white/25 px-2.5 py-1 text-xs font-semibold text-white/90">
-                  {s.selo}
-                </span>
-              ) : (
-                <span />
-              )}
-              {s.url &&
-                (s.interno ? (
-                  <Link to={s.interno} className={linkClasse}>
-                    {s.cta ?? "Conhecer"} <ArrowRight className="h-4 w-4" />
-                  </Link>
-                ) : (
-                  <a
-                    href={s.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={linkClasse}
-                    aria-label={`${s.cta ?? "Conhecer"} (abre em nova aba)`}
-                  >
-                    {s.cta ?? "Conhecer"} <ArrowUpRight className="h-4 w-4" />
-                  </a>
-                ))}
-            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SistemaSlide({ sistema: s }: { sistema: Sistema }) {
+  const linkClasse =
+    "inline-flex items-center gap-1.5 rounded-full bg-[var(--brand-navy)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[oklch(0.38_0.09_259)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-teal)] focus-visible:ring-offset-2";
+  return (
+    <article className="flex h-full w-[18.5rem] flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-white shadow-[var(--shadow-card)] transition-shadow duration-300 hover:shadow-[var(--shadow-lift)] sm:w-[22rem]">
+      <div className="relative aspect-[16/10] overflow-hidden border-b border-[var(--border)] bg-[var(--section-alt)]">
+        {s.visual === "atende" ? (
+          <AtendeCardVisual />
+        ) : (
+          <img
+            src={s.screenshot}
+            srcSet={s.screenshotSrcSet}
+            sizes="(min-width: 640px) 352px, 296px"
+            alt={`Tela do ${s.nome}`}
+            loading="lazy"
+            draggable={false}
+            className="h-full w-full object-cover object-left-top"
+          />
+        )}
+      </div>
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-center gap-3">
+          <span
+            className={`flex h-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[var(--border)] bg-white ${s.logoLargo ? "px-2" : "w-10"}`}
+          >
+            <img
+              src={s.logo}
+              alt=""
+              className={s.logoLargo ? "h-6 w-auto object-contain" : "h-7 w-7 object-contain"}
+              loading="lazy"
+              draggable={false}
+            />
+          </span>
+          <div className="min-w-0">
+            <h3 className="truncate text-base font-semibold text-[var(--brand-navy)]">{s.nome}</h3>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--brand-teal)]">
+              {s.segmento}
+            </p>
           </div>
+        </div>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">{s.descricao}</p>
+        <ul className="mt-3 space-y-1.5">
+          {s.destaques.slice(0, 3).map((d) => (
+            <li key={d} className="flex gap-2 text-[13px] leading-5 text-foreground/80">
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--brand-teal)]" />
+              {d}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-5">
+          {s.selo ? (
+            <span className="rounded-full bg-[var(--brand-teal-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--brand-navy)]">
+              {s.selo}
+            </span>
+          ) : (
+            <span />
+          )}
+          {s.url &&
+            (s.interno ? (
+              <Link to={s.interno} className={linkClasse}>
+                {s.cta ?? "Conhecer"} <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <a
+                href={s.url}
+                target="_blank"
+                rel="noreferrer"
+                className={linkClasse}
+                aria-label={`${s.cta ?? "Conhecer"} (abre em nova aba)`}
+              >
+                {s.cta ?? "Conhecer"} <ArrowUpRight className="h-4 w-4" />
+              </a>
+            ))}
         </div>
       </div>
     </article>

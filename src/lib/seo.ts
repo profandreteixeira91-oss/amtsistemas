@@ -61,6 +61,14 @@ export const PUBLIC_PAGES: Array<{
     priority: "0.9",
   },
   {
+    path: "/amt-atende",
+    title: "AMT Atende",
+    summary:
+      "Chatbot para o WhatsApp da empresa, montado num fluxograma de arrastar e soltar, com modelos por tipo de negócio, PIX e caixa de conversas para a equipe. Teste grátis de 14 dias.",
+    lastmod: "2026-12-27",
+    priority: "0.9",
+  },
+  {
     path: "/optione",
     title: "AMT OptiOne",
     summary: "Sistema de gestão para óticas (Windows), com planos e teste grátis de 14 dias.",

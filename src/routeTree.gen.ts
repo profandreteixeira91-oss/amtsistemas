@@ -19,6 +19,7 @@ import { Route as LeitorCodigoBarrasRouteImport } from './routes/leitor-codigo-b
 import { Route as DescadastroRouteImport } from './routes/descadastro'
 import { Route as CrmRouteImport } from './routes/crm'
 import { Route as AutomacaoDeWhatsappRouteImport } from './routes/automacao-de-whatsapp'
+import { Route as AmtAtendeRouteImport } from './routes/amt-atende'
 import { Route as AmtAdminRouteImport } from './routes/amt-admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as VivaRotaDosMilagresIndexRouteImport } from './routes/viva-rota-dos-milagres.index'
@@ -164,6 +165,11 @@ const CrmRoute = CrmRouteImport.update({
 const AutomacaoDeWhatsappRoute = AutomacaoDeWhatsappRouteImport.update({
   id: '/automacao-de-whatsapp',
   path: '/automacao-de-whatsapp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AmtAtendeRoute = AmtAtendeRouteImport.update({
+  id: '/amt-atende',
+  path: '/amt-atende',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AmtAdminRoute = AmtAdminRouteImport.update({
@@ -663,6 +669,7 @@ const ApiPublicAtendimentoWhatsappCanalRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/amt-admin': typeof AmtAdminRouteWithChildren
+  '/amt-atende': typeof AmtAtendeRoute
   '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/crm': typeof CrmRouteWithChildren
   '/descadastro': typeof DescadastroRoute
@@ -770,6 +777,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/amt-atende': typeof AmtAtendeRoute
   '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/descadastro': typeof DescadastroRoute
   '/leitor-codigo-barras': typeof LeitorCodigoBarrasRoute
@@ -877,6 +885,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/amt-admin': typeof AmtAdminRouteWithChildren
+  '/amt-atende': typeof AmtAtendeRoute
   '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/crm': typeof CrmRouteWithChildren
   '/descadastro': typeof DescadastroRoute
@@ -987,6 +996,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/amt-admin'
+    | '/amt-atende'
     | '/automacao-de-whatsapp'
     | '/crm'
     | '/descadastro'
@@ -1094,6 +1104,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/amt-atende'
     | '/automacao-de-whatsapp'
     | '/descadastro'
     | '/leitor-codigo-barras'
@@ -1200,6 +1211,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/amt-admin'
+    | '/amt-atende'
     | '/automacao-de-whatsapp'
     | '/crm'
     | '/descadastro'
@@ -1309,6 +1321,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AmtAdminRoute: typeof AmtAdminRouteWithChildren
+  AmtAtendeRoute: typeof AmtAtendeRoute
   AutomacaoDeWhatsappRoute: typeof AutomacaoDeWhatsappRoute
   CrmRoute: typeof CrmRouteWithChildren
   DescadastroRoute: typeof DescadastroRoute
@@ -1431,6 +1444,13 @@ declare module '@tanstack/react-router' {
       path: '/automacao-de-whatsapp'
       fullPath: '/automacao-de-whatsapp'
       preLoaderRoute: typeof AutomacaoDeWhatsappRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/amt-atende': {
+      id: '/amt-atende'
+      path: '/amt-atende'
+      fullPath: '/amt-atende'
+      preLoaderRoute: typeof AmtAtendeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/amt-admin': {
@@ -2257,6 +2277,7 @@ const AdminPainelRouteWithChildren = AdminPainelRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AmtAdminRoute: AmtAdminRouteWithChildren,
+  AmtAtendeRoute: AmtAtendeRoute,
   AutomacaoDeWhatsappRoute: AutomacaoDeWhatsappRoute,
   CrmRoute: CrmRouteWithChildren,
   DescadastroRoute: DescadastroRoute,

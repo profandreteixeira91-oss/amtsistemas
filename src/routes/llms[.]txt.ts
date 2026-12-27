@@ -4,6 +4,9 @@ import { CONTACT_EMAIL, SISTEMAS, WHATSAPP_NUMBER } from "@/components/site/site
 import { loadOptionePlanos } from "@/lib/optione.functions";
 import { PUBLIC_PAGES, SITE_NAME, SITE_URL, absoluteUrl } from "@/lib/seo";
 import {
+  ATENDE_FAQ,
+  ATENDE_RECURSOS,
+  ATENDE_RESUMO,
   HOME_FAQ,
   OPTIONE_FAQ,
   OPTIONE_RECURSOS,
@@ -37,7 +40,7 @@ async function buildLlmsTxt(): Promise<string> {
 
   return `# ${SITE_NAME}
 
-> Empresa brasileira de tecnologia que desenvolve sistemas White Label com a marca do cliente, sites, softwares para Windows, aplicativos Android e iOS, lojas virtuais e automações sob medida. Também mantém produtos próprios: o AMT OptiOne (gestão de óticas) e o AMT Dojo Manager (gestão de academias de artes marciais).
+> Empresa brasileira de tecnologia que desenvolve sistemas White Label com a marca do cliente, sites, softwares para Windows, aplicativos Android e iOS, lojas virtuais e automações sob medida. Também mantém produtos próprios: o AMT OptiOne (gestão de óticas), o AMT Dojo Manager (gestão de academias de artes marciais), o AMT Atende (chatbot para WhatsApp) e o app Viva Rota dos Milagres.
 
 A AMT Sistemas e Soluções (também chamada de "AMT Sistemas") atende empresas de todo o Brasil. No modelo White Label, a AMT desenvolve, hospeda, atualiza e dá suporte ao sistema, e o cliente apresenta a solução com o próprio nome, logotipo, cores e domínio.
 
@@ -57,6 +60,11 @@ ${WHATSAPP_AUTOMACOES.map((m) => `- **${m.titulo}**: ${m.texto}`).join("\n")}
 ## Produtos próprios
 ${SISTEMAS.map((s) => `- [${s.label}](${absoluteUrl(s.href)})`).join("\n")}
 
+## AMT Atende — chatbot para WhatsApp
+${ATENDE_RESUMO} Teste grátis de 14 dias, sem cartão; plano Essencial R$ 97/mês ou R$ 970/ano. Página: ${absoluteUrl("/amt-atende")}
+
+${ATENDE_RECURSOS.map((r) => `- **${r.titulo}**: ${r.texto}`).join("\n")}
+
 ## AMT OptiOne — sistema de gestão para óticas
 Software para Windows 10 e 11. Teste grátis de 14 dias, sem cartão: ${absoluteUrl("/optione/teste-gratis")}
 
@@ -73,6 +81,9 @@ ${faqMarkdown(SOB_MEDIDA_FAQ)}
 
 ## Perguntas frequentes — Automação de WhatsApp
 ${faqMarkdown(WHATSAPP_FAQ)}
+
+## Perguntas frequentes — AMT Atende
+${faqMarkdown(ATENDE_FAQ)}
 
 ## Perguntas frequentes — AMT OptiOne
 ${faqMarkdown(OPTIONE_FAQ)}

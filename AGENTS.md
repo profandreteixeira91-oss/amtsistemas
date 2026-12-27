@@ -75,3 +75,9 @@
   confere as faturas recentes. A conta do Mercado Pago é a mesma do Dojo Manager (decisão do dono, 27/12/2026; o webhook do Dojo ignora `atd:`). Não há lembrete
   por e-mail: o aviso aparece no painel nos 3 últimos dias. Cancelar cancela a fatura em aberto, vence o link, e o robô
   responde até o fim do que já foi pago.
+- Página de divulgação do AMT Atende: `/amt-atende` (pública, no sitemap e no llms.txt). Textos em `site-content.ts`
+  (`ATENDE_*`) e preços lidos de `cobranca.ts`: descreva só o que o `/atendimento` já faz e, ao mudar uma tela, regra ou
+  preço dele, confira esses textos. A ilustração (`components/site/atende-visual.tsx`) é desenho, não print.
+- Home (`/`): "Sistemas em operação" é um carrossel horizontal que anda sozinho (`CarrosselSistemas` em `routes/index.tsx`),
+  com pausa, setas, arrastar e parado para quem pede menos animação. Sistema novo entra na lista `sistemas`; projeto de
+  cliente só com a autorização dele.
