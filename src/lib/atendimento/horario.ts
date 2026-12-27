@@ -1,4 +1,4 @@
-// AMT Atende — horário de atendimento da empresa (funções puras). Tudo no fuso da empresa, nunca no do servidor.
+// AMT Assist — horário de atendimento da empresa (funções puras). Tudo no fuso da empresa, nunca no do servidor.
 
 /** 0 = domingo … 6 = sábado (como Date.getDay). */
 export type DiaSemana = 0 | 1 | 2 | 3 | 4 | 5 | 6;

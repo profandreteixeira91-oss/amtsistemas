@@ -1,4 +1,4 @@
-// Testes das funções puras do AMT Atende. Rodar: npm test
+// Testes das funções puras do AMT Assist. Rodar: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fluxoSchema, podePublicar, validarFluxo, type Fluxo } from "./fluxo.ts";

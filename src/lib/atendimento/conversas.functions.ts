@@ -1,4 +1,4 @@
-// AMT Atende — caixa de conversas (/atendimento/conversas). Toda pessoa da empresa (admin ou equipe) lê e atende.
+// AMT Assist — caixa de conversas (/atendimento/conversas). Toda pessoa da empresa (admin ou equipe) lê e atende.
 // Leitura com a RLS do usuário; gravação de conversa, contato e mensagem com a chave admin (a RLS não deixa o painel
 // gravar), sempre depois de conferir pela RLS que a conversa é da empresa de quem pede. Regras em `conversa.ts`.
 import { createServerFn } from "@tanstack/react-start";

@@ -1,4 +1,4 @@
-// AMT Atende — WhatsApp pela Evolution API (v2): leitura do webhook e o que enviar para cada mensagem do robô.
+// AMT Assist — WhatsApp pela Evolution API (v2): leitura do webhook e o que enviar para cada mensagem do robô.
 // Funções puras (sem rede): o servidor (`whatsapp.server.ts`) busca, grava e envia.
 // O WhatsApp às vezes identifica o contato por um código de privacidade (…@lid) em vez do telefone: o destino das
 // respostas é sempre o `remoteJid` que chegou; o telefone, quando vier, fica só para mostrar.

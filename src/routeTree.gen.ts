@@ -19,7 +19,9 @@ import { Route as LeitorCodigoBarrasRouteImport } from './routes/leitor-codigo-b
 import { Route as DescadastroRouteImport } from './routes/descadastro'
 import { Route as CrmRouteImport } from './routes/crm'
 import { Route as AutomacaoDeWhatsappRouteImport } from './routes/automacao-de-whatsapp'
+import { Route as AtendimentoRouteImport } from './routes/atendimento'
 import { Route as AmtAtendeRouteImport } from './routes/amt-atende'
+import { Route as AmtAssistRouteImport } from './routes/amt-assist'
 import { Route as AmtAdminRouteImport } from './routes/amt-admin'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as VivaRotaDosMilagresIndexRouteImport } from './routes/viva-rota-dos-milagres.index'
@@ -167,9 +169,19 @@ const AutomacaoDeWhatsappRoute = AutomacaoDeWhatsappRouteImport.update({
   path: '/automacao-de-whatsapp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AtendimentoRoute = AtendimentoRouteImport.update({
+  id: '/atendimento',
+  path: '/atendimento',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AmtAtendeRoute = AmtAtendeRouteImport.update({
   id: '/amt-atende',
   path: '/amt-atende',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AmtAssistRoute = AmtAssistRouteImport.update({
+  id: '/amt-assist',
+  path: '/amt-assist',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AmtAdminRoute = AmtAdminRouteImport.update({
@@ -199,9 +211,9 @@ const CrmIndexRoute = CrmIndexRouteImport.update({
   getParentRoute: () => CrmRoute,
 } as any)
 const AtendimentoIndexRoute = AtendimentoIndexRouteImport.update({
-  id: '/atendimento/',
-  path: '/atendimento/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AmtAdminIndexRoute = AmtAdminIndexRouteImport.update({
   id: '/',
@@ -401,39 +413,39 @@ const CrmAgendaRoute = CrmAgendaRouteImport.update({
   getParentRoute: () => CrmRoute,
 } as any)
 const AtendimentoNovaSenhaRoute = AtendimentoNovaSenhaRouteImport.update({
-  id: '/atendimento/nova-senha',
-  path: '/atendimento/nova-senha',
-  getParentRoute: () => rootRouteImport,
+  id: '/nova-senha',
+  path: '/nova-senha',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AtendimentoHorarioRoute = AtendimentoHorarioRouteImport.update({
-  id: '/atendimento/horario',
-  path: '/atendimento/horario',
-  getParentRoute: () => rootRouteImport,
+  id: '/horario',
+  path: '/horario',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AtendimentoEntrarRoute = AtendimentoEntrarRouteImport.update({
-  id: '/atendimento/entrar',
-  path: '/atendimento/entrar',
-  getParentRoute: () => rootRouteImport,
+  id: '/entrar',
+  path: '/entrar',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AtendimentoConversasRoute = AtendimentoConversasRouteImport.update({
-  id: '/atendimento/conversas',
-  path: '/atendimento/conversas',
-  getParentRoute: () => rootRouteImport,
+  id: '/conversas',
+  path: '/conversas',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AtendimentoCanaisRoute = AtendimentoCanaisRouteImport.update({
-  id: '/atendimento/canais',
-  path: '/atendimento/canais',
-  getParentRoute: () => rootRouteImport,
+  id: '/canais',
+  path: '/canais',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AtendimentoCadastroRoute = AtendimentoCadastroRouteImport.update({
-  id: '/atendimento/cadastro',
-  path: '/atendimento/cadastro',
-  getParentRoute: () => rootRouteImport,
+  id: '/cadastro',
+  path: '/cadastro',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AtendimentoAssinaturaRoute = AtendimentoAssinaturaRouteImport.update({
-  id: '/atendimento/assinatura',
-  path: '/atendimento/assinatura',
-  getParentRoute: () => rootRouteImport,
+  id: '/assinatura',
+  path: '/assinatura',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AmtAdminSistemasRoute = AmtAdminSistemasRouteImport.update({
   id: '/sistemas',
@@ -506,9 +518,9 @@ const AdminPainelRoute = AdminPainelRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const AtendimentoFluxosIndexRoute = AtendimentoFluxosIndexRouteImport.update({
-  id: '/atendimento/fluxos/',
-  path: '/atendimento/fluxos/',
-  getParentRoute: () => rootRouteImport,
+  id: '/fluxos/',
+  path: '/fluxos/',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AdminPainelIndexRoute = AdminPainelIndexRouteImport.update({
   id: '/',
@@ -521,14 +533,14 @@ const CrmLeadsIdRoute = CrmLeadsIdRouteImport.update({
   getParentRoute: () => CrmLeadsRoute,
 } as any)
 const AtendimentoFluxosNovoRoute = AtendimentoFluxosNovoRouteImport.update({
-  id: '/atendimento/fluxos/novo',
-  path: '/atendimento/fluxos/novo',
-  getParentRoute: () => rootRouteImport,
+  id: '/fluxos/novo',
+  path: '/fluxos/novo',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const AtendimentoFluxosIdRoute = AtendimentoFluxosIdRouteImport.update({
-  id: '/atendimento/fluxos/$id',
-  path: '/atendimento/fluxos/$id',
-  getParentRoute: () => rootRouteImport,
+  id: '/fluxos/$id',
+  path: '/fluxos/$id',
+  getParentRoute: () => AtendimentoRoute,
 } as any)
 const ApiPublicVisitaRoute = ApiPublicVisitaRouteImport.update({
   id: '/api/public/visita',
@@ -669,7 +681,9 @@ const ApiPublicAtendimentoWhatsappCanalRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/amt-admin': typeof AmtAdminRouteWithChildren
+  '/amt-assist': typeof AmtAssistRoute
   '/amt-atende': typeof AmtAtendeRoute
+  '/atendimento': typeof AtendimentoRouteWithChildren
   '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/crm': typeof CrmRouteWithChildren
   '/descadastro': typeof DescadastroRoute
@@ -777,6 +791,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/amt-assist': typeof AmtAssistRoute
   '/amt-atende': typeof AmtAtendeRoute
   '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/descadastro': typeof DescadastroRoute
@@ -885,7 +900,9 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/amt-admin': typeof AmtAdminRouteWithChildren
+  '/amt-assist': typeof AmtAssistRoute
   '/amt-atende': typeof AmtAtendeRoute
+  '/atendimento': typeof AtendimentoRouteWithChildren
   '/automacao-de-whatsapp': typeof AutomacaoDeWhatsappRoute
   '/crm': typeof CrmRouteWithChildren
   '/descadastro': typeof DescadastroRoute
@@ -996,7 +1013,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/amt-admin'
+    | '/amt-assist'
     | '/amt-atende'
+    | '/atendimento'
     | '/automacao-de-whatsapp'
     | '/crm'
     | '/descadastro'
@@ -1104,6 +1123,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/amt-assist'
     | '/amt-atende'
     | '/automacao-de-whatsapp'
     | '/descadastro'
@@ -1211,7 +1231,9 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/amt-admin'
+    | '/amt-assist'
     | '/amt-atende'
+    | '/atendimento'
     | '/automacao-de-whatsapp'
     | '/crm'
     | '/descadastro'
@@ -1321,7 +1343,9 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AmtAdminRoute: typeof AmtAdminRouteWithChildren
+  AmtAssistRoute: typeof AmtAssistRoute
   AmtAtendeRoute: typeof AmtAtendeRoute
+  AtendimentoRoute: typeof AtendimentoRouteWithChildren
   AutomacaoDeWhatsappRoute: typeof AutomacaoDeWhatsappRoute
   CrmRoute: typeof CrmRouteWithChildren
   DescadastroRoute: typeof DescadastroRoute
@@ -1338,13 +1362,6 @@ export interface RootRouteChildren {
   AdminPrimeiroAcessoRoute: typeof AdminPrimeiroAcessoRoute
   AdminRedefinirSenhaRoute: typeof AdminRedefinirSenhaRoute
   AdminSegurancaRoute: typeof AdminSegurancaRoute
-  AtendimentoAssinaturaRoute: typeof AtendimentoAssinaturaRoute
-  AtendimentoCadastroRoute: typeof AtendimentoCadastroRoute
-  AtendimentoCanaisRoute: typeof AtendimentoCanaisRoute
-  AtendimentoConversasRoute: typeof AtendimentoConversasRoute
-  AtendimentoEntrarRoute: typeof AtendimentoEntrarRoute
-  AtendimentoHorarioRoute: typeof AtendimentoHorarioRoute
-  AtendimentoNovaSenhaRoute: typeof AtendimentoNovaSenhaRoute
   LpSlugRoute: typeof LpSlugRoute
   OptioneNovaChaveRoute: typeof OptioneNovaChaveRoute
   OptioneTesteGratisRoute: typeof OptioneTesteGratisRoute
@@ -1352,13 +1369,9 @@ export interface RootRouteChildren {
   VivaRotaDosMilagresPrivacidadeRoute: typeof VivaRotaDosMilagresPrivacidadeRoute
   VivaRotaDosMilagresTermosRoute: typeof VivaRotaDosMilagresTermosRoute
   WidgetSuporteRoute: typeof WidgetSuporteRoute
-  AtendimentoIndexRoute: typeof AtendimentoIndexRoute
   OptioneIndexRoute: typeof OptioneIndexRoute
   VivaRotaDosMilagresIndexRoute: typeof VivaRotaDosMilagresIndexRoute
   ApiPublicVisitaRoute: typeof ApiPublicVisitaRoute
-  AtendimentoFluxosIdRoute: typeof AtendimentoFluxosIdRoute
-  AtendimentoFluxosNovoRoute: typeof AtendimentoFluxosNovoRoute
-  AtendimentoFluxosIndexRoute: typeof AtendimentoFluxosIndexRoute
   ApiPublicAtendimentoMercadopagoRoute: typeof ApiPublicAtendimentoMercadopagoRoute
   ApiPublicHooksAsaasRoute: typeof ApiPublicHooksAsaasRoute
   ApiPublicHooksAsaasTickRoute: typeof ApiPublicHooksAsaasTickRoute
@@ -1446,11 +1459,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AutomacaoDeWhatsappRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/atendimento': {
+      id: '/atendimento'
+      path: '/atendimento'
+      fullPath: '/atendimento'
+      preLoaderRoute: typeof AtendimentoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/amt-atende': {
       id: '/amt-atende'
       path: '/amt-atende'
       fullPath: '/amt-atende'
       preLoaderRoute: typeof AmtAtendeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/amt-assist': {
+      id: '/amt-assist'
+      path: '/amt-assist'
+      fullPath: '/amt-assist'
+      preLoaderRoute: typeof AmtAssistRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/amt-admin': {
@@ -1490,10 +1517,10 @@ declare module '@tanstack/react-router' {
     }
     '/atendimento/': {
       id: '/atendimento/'
-      path: '/atendimento'
+      path: '/'
       fullPath: '/atendimento/'
       preLoaderRoute: typeof AtendimentoIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/amt-admin/': {
       id: '/amt-admin/'
@@ -1770,52 +1797,52 @@ declare module '@tanstack/react-router' {
     }
     '/atendimento/nova-senha': {
       id: '/atendimento/nova-senha'
-      path: '/atendimento/nova-senha'
+      path: '/nova-senha'
       fullPath: '/atendimento/nova-senha'
       preLoaderRoute: typeof AtendimentoNovaSenhaRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/atendimento/horario': {
       id: '/atendimento/horario'
-      path: '/atendimento/horario'
+      path: '/horario'
       fullPath: '/atendimento/horario'
       preLoaderRoute: typeof AtendimentoHorarioRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/atendimento/entrar': {
       id: '/atendimento/entrar'
-      path: '/atendimento/entrar'
+      path: '/entrar'
       fullPath: '/atendimento/entrar'
       preLoaderRoute: typeof AtendimentoEntrarRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/atendimento/conversas': {
       id: '/atendimento/conversas'
-      path: '/atendimento/conversas'
+      path: '/conversas'
       fullPath: '/atendimento/conversas'
       preLoaderRoute: typeof AtendimentoConversasRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/atendimento/canais': {
       id: '/atendimento/canais'
-      path: '/atendimento/canais'
+      path: '/canais'
       fullPath: '/atendimento/canais'
       preLoaderRoute: typeof AtendimentoCanaisRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/atendimento/cadastro': {
       id: '/atendimento/cadastro'
-      path: '/atendimento/cadastro'
+      path: '/cadastro'
       fullPath: '/atendimento/cadastro'
       preLoaderRoute: typeof AtendimentoCadastroRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/atendimento/assinatura': {
       id: '/atendimento/assinatura'
-      path: '/atendimento/assinatura'
+      path: '/assinatura'
       fullPath: '/atendimento/assinatura'
       preLoaderRoute: typeof AtendimentoAssinaturaRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/amt-admin/sistemas': {
       id: '/amt-admin/sistemas'
@@ -1917,10 +1944,10 @@ declare module '@tanstack/react-router' {
     }
     '/atendimento/fluxos/': {
       id: '/atendimento/fluxos/'
-      path: '/atendimento/fluxos'
+      path: '/fluxos'
       fullPath: '/atendimento/fluxos/'
       preLoaderRoute: typeof AtendimentoFluxosIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/admin/_painel/': {
       id: '/admin/_painel/'
@@ -1938,17 +1965,17 @@ declare module '@tanstack/react-router' {
     }
     '/atendimento/fluxos/novo': {
       id: '/atendimento/fluxos/novo'
-      path: '/atendimento/fluxos/novo'
+      path: '/fluxos/novo'
       fullPath: '/atendimento/fluxos/novo'
       preLoaderRoute: typeof AtendimentoFluxosNovoRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/atendimento/fluxos/$id': {
       id: '/atendimento/fluxos/$id'
-      path: '/atendimento/fluxos/$id'
+      path: '/fluxos/$id'
       fullPath: '/atendimento/fluxos/$id'
       preLoaderRoute: typeof AtendimentoFluxosIdRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof AtendimentoRoute
     }
     '/api/public/visita': {
       id: '/api/public/visita'
@@ -2156,6 +2183,38 @@ const AmtAdminRouteWithChildren = AmtAdminRoute._addFileChildren(
   AmtAdminRouteChildren,
 )
 
+interface AtendimentoRouteChildren {
+  AtendimentoAssinaturaRoute: typeof AtendimentoAssinaturaRoute
+  AtendimentoCadastroRoute: typeof AtendimentoCadastroRoute
+  AtendimentoCanaisRoute: typeof AtendimentoCanaisRoute
+  AtendimentoConversasRoute: typeof AtendimentoConversasRoute
+  AtendimentoEntrarRoute: typeof AtendimentoEntrarRoute
+  AtendimentoHorarioRoute: typeof AtendimentoHorarioRoute
+  AtendimentoNovaSenhaRoute: typeof AtendimentoNovaSenhaRoute
+  AtendimentoIndexRoute: typeof AtendimentoIndexRoute
+  AtendimentoFluxosIdRoute: typeof AtendimentoFluxosIdRoute
+  AtendimentoFluxosNovoRoute: typeof AtendimentoFluxosNovoRoute
+  AtendimentoFluxosIndexRoute: typeof AtendimentoFluxosIndexRoute
+}
+
+const AtendimentoRouteChildren: AtendimentoRouteChildren = {
+  AtendimentoAssinaturaRoute: AtendimentoAssinaturaRoute,
+  AtendimentoCadastroRoute: AtendimentoCadastroRoute,
+  AtendimentoCanaisRoute: AtendimentoCanaisRoute,
+  AtendimentoConversasRoute: AtendimentoConversasRoute,
+  AtendimentoEntrarRoute: AtendimentoEntrarRoute,
+  AtendimentoHorarioRoute: AtendimentoHorarioRoute,
+  AtendimentoNovaSenhaRoute: AtendimentoNovaSenhaRoute,
+  AtendimentoIndexRoute: AtendimentoIndexRoute,
+  AtendimentoFluxosIdRoute: AtendimentoFluxosIdRoute,
+  AtendimentoFluxosNovoRoute: AtendimentoFluxosNovoRoute,
+  AtendimentoFluxosIndexRoute: AtendimentoFluxosIndexRoute,
+}
+
+const AtendimentoRouteWithChildren = AtendimentoRoute._addFileChildren(
+  AtendimentoRouteChildren,
+)
+
 interface CrmLeadsRouteChildren {
   CrmLeadsIdRoute: typeof CrmLeadsIdRoute
 }
@@ -2277,7 +2336,9 @@ const AdminPainelRouteWithChildren = AdminPainelRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AmtAdminRoute: AmtAdminRouteWithChildren,
+  AmtAssistRoute: AmtAssistRoute,
   AmtAtendeRoute: AmtAtendeRoute,
+  AtendimentoRoute: AtendimentoRouteWithChildren,
   AutomacaoDeWhatsappRoute: AutomacaoDeWhatsappRoute,
   CrmRoute: CrmRouteWithChildren,
   DescadastroRoute: DescadastroRoute,
@@ -2294,13 +2355,6 @@ const rootRouteChildren: RootRouteChildren = {
   AdminPrimeiroAcessoRoute: AdminPrimeiroAcessoRoute,
   AdminRedefinirSenhaRoute: AdminRedefinirSenhaRoute,
   AdminSegurancaRoute: AdminSegurancaRoute,
-  AtendimentoAssinaturaRoute: AtendimentoAssinaturaRoute,
-  AtendimentoCadastroRoute: AtendimentoCadastroRoute,
-  AtendimentoCanaisRoute: AtendimentoCanaisRoute,
-  AtendimentoConversasRoute: AtendimentoConversasRoute,
-  AtendimentoEntrarRoute: AtendimentoEntrarRoute,
-  AtendimentoHorarioRoute: AtendimentoHorarioRoute,
-  AtendimentoNovaSenhaRoute: AtendimentoNovaSenhaRoute,
   LpSlugRoute: LpSlugRoute,
   OptioneNovaChaveRoute: OptioneNovaChaveRoute,
   OptioneTesteGratisRoute: OptioneTesteGratisRoute,
@@ -2308,13 +2362,9 @@ const rootRouteChildren: RootRouteChildren = {
   VivaRotaDosMilagresPrivacidadeRoute: VivaRotaDosMilagresPrivacidadeRoute,
   VivaRotaDosMilagresTermosRoute: VivaRotaDosMilagresTermosRoute,
   WidgetSuporteRoute: WidgetSuporteRoute,
-  AtendimentoIndexRoute: AtendimentoIndexRoute,
   OptioneIndexRoute: OptioneIndexRoute,
   VivaRotaDosMilagresIndexRoute: VivaRotaDosMilagresIndexRoute,
   ApiPublicVisitaRoute: ApiPublicVisitaRoute,
-  AtendimentoFluxosIdRoute: AtendimentoFluxosIdRoute,
-  AtendimentoFluxosNovoRoute: AtendimentoFluxosNovoRoute,
-  AtendimentoFluxosIndexRoute: AtendimentoFluxosIndexRoute,
   ApiPublicAtendimentoMercadopagoRoute: ApiPublicAtendimentoMercadopagoRoute,
   ApiPublicHooksAsaasRoute: ApiPublicHooksAsaasRoute,
   ApiPublicHooksAsaasTickRoute: ApiPublicHooksAsaasTickRoute,

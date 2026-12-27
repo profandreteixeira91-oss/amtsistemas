@@ -40,7 +40,7 @@ export const HOME_NAV: NavItem[] = [
 export const SISTEMAS: NavItem[] = [
   { label: "AMT OptiOne — óticas", href: "/optione" },
   { label: "AMT Dojo Manager — academias", href: "https://amtdojomanager.com.br/dojo" },
-  { label: "AMT Atende — chatbot de WhatsApp", href: "/amt-atende" },
+  { label: "AMT Assist — chatbot de WhatsApp", href: "/amt-assist" },
   { label: "Viva Rota dos Milagres — app", href: "/viva-rota-dos-milagres" },
   { label: "AMT Fight Wear — e-commerce", href: "https://amtfightwear.com.br" },
 ];

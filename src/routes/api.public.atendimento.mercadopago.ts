@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// Aviso do Mercado Pago para a mensalidade do AMT Atende. Cada fatura manda o endereço com ?t=ATD_MP_WEBHOOK_TOKEN
+// Aviso do Mercado Pago para a mensalidade do AMT Assist. Cada fatura manda o endereço com ?t=ATD_MP_WEBHOOK_TOKEN
 // (sem ele, 401); o pagamento é sempre buscado de novo na API do Mercado Pago (cobranca.server.ts). O aviso antigo
 // (IPN) chega só com ?topic=payment&id=..., sem corpo.
 export const Route = createFileRoute("/api/public/atendimento/mercadopago")({

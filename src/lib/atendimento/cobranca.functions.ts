@@ -1,4 +1,4 @@
-// AMT Atende — tela da assinatura (/atendimento/assinatura). Toda a equipe vê; só o admin assina, paga e cancela.
+// AMT Assist — tela da assinatura (/atendimento/assinatura). Toda a equipe vê; só o admin assina, paga e cancela.
 // Mercado Pago: "Assinar" só escolhe plano e ciclo; cada período é uma fatura paga no checkout do Mercado Pago (PIX,
 // cartão ou boleto), gerada no clique em "Pagar" (`linkDaFatura`). Valor sempre de `precoDoPlano`.
 import { createServerFn } from "@tanstack/react-start";

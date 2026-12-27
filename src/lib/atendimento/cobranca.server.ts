@@ -1,4 +1,4 @@
-// AMT Atende — mensalidade no Mercado Pago (só no servidor, chave admin). Segredos do Worker: MERCADOPAGO_ACCESS_TOKEN
+// AMT Assist — mensalidade no Mercado Pago (só no servidor, chave admin). Segredos do Worker: MERCADOPAGO_ACCESS_TOKEN
 // (a conta Mercado Pago da AMT) e ATD_MP_WEBHOOK_TOKEN (vai no endereço de aviso de cada fatura; o webhook recusa
 // pedido sem ele). Regras em `cobranca.ts`. O pagamento nunca é aceito pelo que chega no webhook: o servidor sempre
 // busca o pagamento de novo na API do Mercado Pago, e só vale o que tem `external_reference` de uma fatura nossa.
@@ -272,7 +272,7 @@ export async function linkDaFatura(d: DadosFatura): Promise<string> {
         items: [
           {
             id: `atd-${d.plano}-${d.ciclo}`,
-            title: `AMT Atende — ${nomeDoPlano(d.plano, d.ciclo)}`,
+            title: `AMT Assist — ${nomeDoPlano(d.plano, d.ciclo)}`,
             quantity: 1,
             currency_id: "BRL",
             unit_price: d.valorCentavos / 100,
@@ -289,7 +289,7 @@ export async function linkDaFatura(d: DadosFatura): Promise<string> {
         auto_return: "approved",
         // Anual pode parcelar no cartão (os juros do parcelamento ficam com quem paga).
         payment_methods: { installments: d.ciclo === "anual" ? 12 : 1 },
-        statement_descriptor: "AMT ATENDE",
+        statement_descriptor: "AMT ASSIST",
         expires: true,
         expiration_date_to: expira,
         metadata: { empresa_id: d.empresaId, sistema: "amt_atende" },
@@ -317,7 +317,7 @@ function iguais(a: string, b: string): boolean {
 }
 
 /**
- * Aviso do Mercado Pago (webhook ou IPN) de uma fatura do AMT Atende. Exige o token do endereço; o pagamento é buscado
+ * Aviso do Mercado Pago (webhook ou IPN) de uma fatura do AMT Assist. Exige o token do endereço; o pagamento é buscado
  * de novo na API. Aviso que não é de pagamento, ou de pagamento que não é nosso, volta 200 (a conta é compartilhada);
  * só falha passageira devolve 500, para o Mercado Pago mandar de novo.
  */

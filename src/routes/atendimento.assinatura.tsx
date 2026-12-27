@@ -17,7 +17,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { ATD_NOME, AtdProtegido, AtdTopo } from "@/components/atendimento/atd-ui";
+import { ATD_NOME, AtdProtegido, AtdShell, CabecalhoPagina } from "@/components/atendimento/atd-ui";
 import { cn } from "@/lib/utils";
 import {
   PLANOS_ATD,
@@ -111,110 +111,96 @@ function Assinatura() {
   const [trocando, setTrocando] = useState(false);
 
   return (
-    <div className="min-h-dvh bg-background">
-      <AtdTopo />
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-6">
-        <div>
-          <Link
-            to="/atendimento"
-            className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ChevronLeft className="mr-1 h-4 w-4" /> Painel
-          </Link>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Assinatura</h1>
-          <p className="text-sm text-muted-foreground">
-            Mensalidade sem fidelidade. Você paga por PIX, cartão ou boleto, na página do Mercado
-            Pago.
-          </p>
-        </div>
+    <AtdShell>
+      <CabecalhoPagina
+        titulo="Assinatura"
+        descricao="Mensalidade sem fidelidade. Você paga por PIX, cartão ou boleto, na página do Mercado Pago."
+      />
 
-        {dados.isLoading ? (
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        ) : dados.error || !a ? (
-          <p className="text-sm text-destructive">
-            {dados.error instanceof Error ? dados.error.message : "Não foi possível carregar."}
-          </p>
-        ) : (
-          <>
-            {pagamento ? (
-              <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm">
-                {pagamento === "ok"
-                  ? "Pagamento feito. Assim que o Mercado Pago confirmar, ele aparece aqui (no PIX e no cartão, em poucos minutos)."
-                  : "Pagamento em processamento. O boleto leva até 3 dias úteis para compensar; o robô continua respondendo na tolerância."}
+      {dados.isLoading ? (
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      ) : dados.error || !a ? (
+        <p className="text-sm text-destructive">
+          {dados.error instanceof Error ? dados.error.message : "Não foi possível carregar."}
+        </p>
+      ) : (
+        <>
+          {pagamento ? (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm">
+              {pagamento === "ok"
+                ? "Pagamento feito. Assim que o Mercado Pago confirmar, ele aparece aqui (no PIX e no cartão, em poucos minutos)."
+                : "Pagamento em processamento. O boleto leva até 3 dias úteis para compensar; o robô continua respondendo na tolerância."}
+            </div>
+          ) : null}
+          <section className="space-y-3 rounded-2xl border bg-card p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-sm text-muted-foreground">
+                  {a.assinada ? nomeDoPlano(a.plano, a.ciclo) : "Sem assinatura"}
+                  {a.assinada && a.valorCentavos
+                    ? ` · ${formatarReais(a.valorCentavos)}/${a.ciclo === "anual" ? "ano" : "mês"}`
+                    : ""}
+                </p>
+                <h2 className="text-lg font-semibold">{situacaoTitulo(a)}</h2>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={dados.isFetching}
+                onClick={() => void qc.invalidateQueries({ queryKey: ["atd-assinatura"] })}
+              >
+                <RefreshCw className={cn("mr-1.5 h-4 w-4", dados.isFetching && "animate-spin")} />
+                Atualizar
+              </Button>
+            </div>
+            {a.acesso.aviso ? (
+              <div className="flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <p>{a.acesso.aviso}</p>
               </div>
             ) : null}
-            <section className="space-y-3 rounded-2xl border bg-card p-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm text-muted-foreground">
-                    {a.assinada ? nomeDoPlano(a.plano, a.ciclo) : "Sem assinatura"}
-                    {a.assinada && a.valorCentavos
-                      ? ` · ${formatarReais(a.valorCentavos)}/${a.ciclo === "anual" ? "ano" : "mês"}`
-                      : ""}
-                  </p>
-                  <h2 className="text-lg font-semibold">{situacaoTitulo(a)}</h2>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={dados.isFetching}
-                  onClick={() => void qc.invalidateQueries({ queryKey: ["atd-assinatura"] })}
-                >
-                  <RefreshCw className={cn("mr-1.5 h-4 w-4", dados.isFetching && "animate-spin")} />
-                  Atualizar
-                </Button>
+            {a.assinada && a.valorCentavos ? <ProximaFatura a={a} /> : null}
+          </section>
+
+          {!a.assinada || trocando ? <Planos a={a} aoTerminar={() => setTrocando(false)} /> : null}
+
+          {a.pagamentos.length ? (
+            <section className="space-y-2">
+              <h2 className="font-medium">Pagamentos</h2>
+              <div className="divide-y rounded-2xl border bg-card">
+                {a.pagamentos.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
+                  >
+                    <span className="w-24">{data(p.vencimento)}</span>
+                    <span className="w-24 font-medium">{formatarReais(p.valorCentavos)}</span>
+                    <span className={cn("flex-1", ROTULO_STATUS[p.status].cor)}>
+                      {ROTULO_STATUS[p.status].texto}
+                      {p.status === "pago" && nomeDaForma(p.forma)
+                        ? ` · ${nomeDaForma(p.forma)}`
+                        : ""}
+                      {p.status === "pago" && p.pagoEm ? ` em ${data(p.pagoEm)}` : ""}
+                    </span>
+                  </div>
+                ))}
               </div>
-              {a.acesso.aviso ? (
-                <div className="flex gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
-                  <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                  <p>{a.acesso.aviso}</p>
-                </div>
-              ) : null}
-              {a.assinada && a.valorCentavos ? <ProximaFatura a={a} /> : null}
             </section>
+          ) : null}
 
-            {!a.assinada || trocando ? (
-              <Planos a={a} aoTerminar={() => setTrocando(false)} />
-            ) : null}
-
-            {a.pagamentos.length ? (
-              <section className="space-y-2">
-                <h2 className="font-medium">Pagamentos</h2>
-                <div className="divide-y rounded-2xl border bg-card">
-                  {a.pagamentos.map((p) => (
-                    <div
-                      key={p.id}
-                      className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
-                    >
-                      <span className="w-24">{data(p.vencimento)}</span>
-                      <span className="w-24 font-medium">{formatarReais(p.valorCentavos)}</span>
-                      <span className={cn("flex-1", ROTULO_STATUS[p.status].cor)}>
-                        {ROTULO_STATUS[p.status].texto}
-                        {p.status === "pago" && nomeDaForma(p.forma)
-                          ? ` · ${nomeDaForma(p.forma)}`
-                          : ""}
-                        {p.status === "pago" && p.pagoEm ? ` em ${data(p.pagoEm)}` : ""}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
-            {a.assinada && a.admin ? (
-              <div className="flex flex-wrap gap-2">
-                {!trocando ? (
-                  <Button variant="outline" onClick={() => setTrocando(true)}>
-                    Trocar de plano ou de mensal/anual
-                  </Button>
-                ) : null}
-                <Cancelar a={a} />
-              </div>
-            ) : null}
-          </>
-        )}
-      </main>
-    </div>
+          {a.assinada && a.admin ? (
+            <div className="flex flex-wrap gap-2">
+              {!trocando ? (
+                <Button variant="outline" onClick={() => setTrocando(true)}>
+                  Trocar de plano ou de mensal/anual
+                </Button>
+              ) : null}
+              <Cancelar a={a} />
+            </div>
+          ) : null}
+        </>
+      )}
+    </AtdShell>
   );
 }
 

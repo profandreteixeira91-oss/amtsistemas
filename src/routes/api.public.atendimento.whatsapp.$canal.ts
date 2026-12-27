@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// Webhook da Evolution para o canal de WhatsApp de uma empresa do AMT Atende. Autenticado pelo segredo do canal
+// Webhook da Evolution para o canal de WhatsApp de uma empresa do AMT Assist. Autenticado pelo segredo do canal
 // (cabeçalho x-atd-token, gravado no webhook ao conectar); o processamento fica em whatsapp.server.ts.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

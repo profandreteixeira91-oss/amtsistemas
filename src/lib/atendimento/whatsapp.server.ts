@@ -1,4 +1,4 @@
-// AMT Atende — webhook do WhatsApp (Evolution): grava contato, conversa e mensagens e responde pelo motor.
+// AMT Assist — webhook do WhatsApp (Evolution): grava contato, conversa e mensagens e responde pelo motor.
 // Só no servidor, com a chave admin (as tabelas de conversa não aceitam gravação do navegador). Regras de quando
 // responder em `conversa.ts`; do fluxo em `motor.ts`; do que sai para o cliente em `saida.ts`; do formato da
 // Evolution em `whatsapp.ts`.

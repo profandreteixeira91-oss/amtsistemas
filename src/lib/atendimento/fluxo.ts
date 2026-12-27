@@ -1,4 +1,4 @@
-// AMT Atende — formato do fluxo de atendimento e a validação antes de publicar (funções puras).
+// AMT Assist — formato do fluxo de atendimento e a validação antes de publicar (funções puras).
 // O fluxo é guardado em `atd_fluxos.rascunho` / `publicado` (jsonb). As ligações ficam nos próprios blocos
 // (`proximo`, opções do menu, regras da condição); o editor só desenha essas ligações como setas.
 import { z } from "zod";

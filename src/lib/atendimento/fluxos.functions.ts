@@ -1,4 +1,4 @@
-// AMT Atende — fluxos de atendimento da empresa: lista, editor (rascunho), publicação e a chave PIX.
+// AMT Assist — fluxos de atendimento da empresa: lista, editor (rascunho), publicação e a chave PIX.
 // O rascunho é gravado pelo próprio dono (RLS: só admin da empresa). Publicar passa pelo servidor: confere o fluxo
 // inteiro (`conferirRascunho`) e grava `publicado` com a chave admin, porque o banco não deixa o navegador mexer
 // na versão publicada (gatilho atd_fluxo_protege_publicado).

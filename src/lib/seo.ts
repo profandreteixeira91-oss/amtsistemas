@@ -61,8 +61,8 @@ export const PUBLIC_PAGES: Array<{
     priority: "0.9",
   },
   {
-    path: "/amt-atende",
-    title: "AMT Atende",
+    path: "/amt-assist",
+    title: "AMT Assist",
     summary:
       "Chatbot para o WhatsApp da empresa, montado num fluxograma de arrastar e soltar, com modelos por tipo de negócio, PIX e caixa de conversas para a equipe. Teste grátis de 14 dias.",
     lastmod: "2026-12-27",

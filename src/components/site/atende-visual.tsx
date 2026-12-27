@@ -10,8 +10,8 @@ import {
 
 import { cn } from "@/lib/utils";
 
-// Ilustração do AMT Atende (fluxograma + conversa), desenhada em HTML: não é print do sistema. Usada na página
-// /amt-atende e no card do carrossel de sistemas da home. Texto de exemplo, sem nome de empresa real.
+// Ilustração do AMT Assist (fluxograma + conversa), desenhada em HTML: não é print do sistema. Usada na página
+// /amt-assist e no card do carrossel de sistemas da home. Texto de exemplo, sem nome de empresa real.
 
 type No = { icone: React.ComponentType<{ className?: string }>; tipo: string; texto: string };
 

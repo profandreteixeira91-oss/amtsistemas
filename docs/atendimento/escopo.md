@@ -1,4 +1,4 @@
-# AMT Atende — chatbot de atendimento (escopo)
+# AMT Assist — chatbot de atendimento (escopo)
 
 Produto por assinatura da AMT Sistemas: cada empresa monta, sem programar, o fluxo de atendimento do próprio WhatsApp
 e Instagram Direct. Nome provisório (o dono decide depois). **Sem domínio próprio**: fica dentro do AMT Sistemas
@@ -95,7 +95,7 @@ Separada do `/crm` (CRM interno da AMT, sem empresa) e do Control Center (`/admi
   primeiro cliente pagante.
 - **Meta**: app em modo ativo com acesso avançado à permissão de mensagens do Instagram → verificação da empresa AMT
   Sistemas na Meta (CNPJ) + revisão do app com vídeo. Até a aprovação, as empresas piloto entram como testadoras do app.
-- **Termos de uso e privacidade** do AMT Atende (guarda conversas de clientes de terceiros), mais a URL de exclusão de
+- **Termos de uso e privacidade** do AMT Assist (guarda conversas de clientes de terceiros), mais a URL de exclusão de
   dados que a Meta exige.
 
 ## Preço (sugestão, a decidir)

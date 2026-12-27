@@ -1,4 +1,4 @@
-// AMT Atende — CPF e CNPJ do cadastro (um teste grátis por documento). Funções puras.
+// AMT Assist — CPF e CNPJ do cadastro (um teste grátis por documento). Funções puras.
 // O CNPJ aceita o formato alfanumérico da Receita (IN RFB 2.229/2024, a partir de julho de 2026): as 12 primeiras
 // posições podem ter letras e os 2 dígitos verificadores continuam numéricos (valor de cada caractere = código ASCII − 48).
 

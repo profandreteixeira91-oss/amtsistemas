@@ -157,7 +157,7 @@ type Sistema = {
   /** Texto do link nos detalhes. */
   cta?: string;
   /** Página deste site: o link abre na mesma aba, pelo roteador. */
-  interno?: "/optione" | "/viva-rota-dos-milagres" | "/amt-atende";
+  interno?: "/optione" | "/viva-rota-dos-milagres" | "/amt-assist";
   /** Sistema feito sob medida para um cliente (portfólio), não um produto da AMT. */
   cliente?: boolean;
   /** Loja virtual (não entra como software nos dados estruturados). */
@@ -205,7 +205,7 @@ const sistemas: Sistema[] = [
     cta: "Conhecer o Dojo Manager",
   },
   {
-    nome: "AMT Atende",
+    nome: "AMT Assist",
     segmento: "Chatbot de WhatsApp · Web",
     descricao:
       "Robô de atendimento para o WhatsApp da empresa, montado num fluxograma de arrastar e soltar.",
@@ -215,11 +215,11 @@ const sistemas: Sistema[] = [
       "Caixa de conversas para a equipe assumir",
       "Horário de atendimento e simulador",
     ],
-    logo: "/brand/amt-simbolo.webp",
+    logo: "/brand/logo-amt-assist-96.webp",
     visual: "atende",
-    url: "/amt-atende",
-    cta: "Conhecer o AMT Atende",
-    interno: "/amt-atende",
+    url: "/amt-assist",
+    cta: "Conhecer o AMT Assist",
+    interno: "/amt-assist",
     selo: "Teste grátis de 14 dias",
   },
   {

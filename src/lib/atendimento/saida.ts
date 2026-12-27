@@ -1,4 +1,4 @@
-// AMT Atende — respostas do motor → o que o cliente recebe no canal, na ordem. Função pura, usada pelo simulador do
+// AMT Assist — respostas do motor → o que o cliente recebe no canal, na ordem. Função pura, usada pelo simulador do
 // editor e pelo envio do WhatsApp/Instagram, para o simulador mostrar exatamente o que vai sair.
 // Menu vira texto numerado (o cliente responde com o número); o PIX vira QR (imagem que o canal gera do copia e
 // cola), o copia e cola sozinho numa mensagem (fácil de copiar no celular) e a chave.

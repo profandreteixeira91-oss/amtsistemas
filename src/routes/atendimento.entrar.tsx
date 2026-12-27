@@ -20,7 +20,7 @@ export const Route = createFileRoute("/atendimento/entrar")({
       {
         name: "description",
         content:
-          "Acesse o painel do AMT Atende, o atendimento automático do seu WhatsApp e Instagram.",
+          "Acesse o painel do AMT Assist, o atendimento automático do seu WhatsApp e Instagram.",
       },
       { name: "robots", content: "noindex" },
     ],

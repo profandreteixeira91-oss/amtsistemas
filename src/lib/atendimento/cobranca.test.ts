@@ -58,7 +58,7 @@ test("proximoVencimento: fim do teste ou do pago (mesmo vencido, na tolerância)
   assert.equal(v("cancelada", "2026-11-01T15:00:00Z", "2027-01-05T02:59:59Z"), "2027-01-04");
 });
 
-test("referência da fatura: só uuid com o prefixo do AMT Atende", () => {
+test("referência da fatura: só uuid com o prefixo do AMT Assist", () => {
   const id = "3f2c9a10-1b2c-4d5e-8f90-a1b2c3d4e5f6";
   assert.equal(referenciaFatura(id), `atd:${id}`);
   assert.equal(faturaDaReferencia(`atd:${id}`), id);

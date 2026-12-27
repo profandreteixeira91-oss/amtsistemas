@@ -1,4 +1,4 @@
-// AMT Atende — horário de atendimento da empresa (atd_config.horario e fuso). Grade vazia = sempre aberto.
+// AMT Assist — horário de atendimento da empresa (atd_config.horario e fuso). Grade vazia = sempre aberto.
 // Gravado pelo admin da empresa com a RLS dele (política atd_config_admin_edita); a regra fica em horario.ts.
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";

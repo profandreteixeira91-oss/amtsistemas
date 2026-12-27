@@ -1,4 +1,4 @@
-// AMT Atende — conta da empresa: cadastro (teste grátis de 14 dias) e leitura da conta do usuário logado.
+// AMT Assist — conta da empresa: cadastro (teste grátis de 14 dias) e leitura da conta do usuário logado.
 // A conta nova só nasce aqui: o servidor valida o CPF/CNPJ e chama `atd_criar_conta` com a chave admin (a função
 // SQL não aceita chamada do navegador). Um teste grátis por documento e uma conta de dono por login.
 import { createServerFn } from "@tanstack/react-start";
@@ -66,7 +66,7 @@ const cadastroSchema = z.object({
 export type CadastroAtd = z.input<typeof cadastroSchema>;
 
 const ERROS_CADASTRO: Record<string, string> = {
-  ja_tem_conta: "Este login já tem uma empresa no AMT Atende. Entre com ele para continuar.",
+  ja_tem_conta: "Este login já tem uma empresa no AMT Assist. Entre com ele para continuar.",
   documento_usado:
     "Este CPF/CNPJ já usou o teste grátis. Se a empresa é sua, entre com o login que fez o cadastro ou fale com a AMT.",
   usuario_invalido: "Sua sessão expirou. Entre de novo.",
@@ -137,7 +137,7 @@ export type ContaAtd = {
   acesso: Acesso;
 };
 
-/** Conta do AMT Atende do usuário logado (ou `null` se ele ainda não cadastrou a empresa). Lê com a RLS do usuário. */
+/** Conta do AMT Assist do usuário logado (ou `null` se ele ainda não cadastrou a empresa). Lê com a RLS do usuário. */
 export const atdMinhaConta = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<ContaAtd | null> => {

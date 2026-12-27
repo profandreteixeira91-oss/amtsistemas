@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
+import { SCRIPT_TEMA_ATD } from "@/components/atendimento/tema";
 import { VisitTracker } from "@/components/site/VisitTracker";
 import { supabase } from "@/integrations/supabase/client";
 import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME } from "@/lib/seo";
@@ -115,8 +116,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR">
+    // O AMT Assist troca a classe do <html> (tema claro/escuro) antes de o React assumir a página.
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA_ATD }} />
         <HeadContent />
       </head>
       <body>

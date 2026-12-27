@@ -1,4 +1,4 @@
-// AMT Atende — o fluxo visto como desenho (blocos + setas) para o editor de arrastar e soltar. Funções puras:
+// AMT Assist — o fluxo visto como desenho (blocos + setas) para o editor de arrastar e soltar. Funções puras:
 // o editor só chama estas funções e desenha o resultado; nenhuma regra do fluxo mora no componente.
 // Cada seta sai de uma "saída" do bloco (chave estável, usada como handle no @xyflow/react).
 import type { Bloco, BlocoDe, Fluxo, TipoBloco } from "./fluxo.ts";

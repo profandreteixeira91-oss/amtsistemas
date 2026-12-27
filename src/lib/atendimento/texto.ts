@@ -1,4 +1,4 @@
-// AMT Atende — utilidades de texto do motor (funções puras, sem rede).
+// AMT Assist — utilidades de texto do motor (funções puras, sem rede).
 
 /** Minúsculas, sem acento, sem pontuação nas pontas e com espaços simples: base de toda comparação. */
 export function normalizar(texto: string): string {

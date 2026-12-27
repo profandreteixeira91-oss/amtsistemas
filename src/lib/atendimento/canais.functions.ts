@@ -1,4 +1,4 @@
-// AMT Atende — canais da empresa (WhatsApp por QR Code, pela Evolution). Uma instância por empresa
+// AMT Assist — canais da empresa (WhatsApp por QR Code, pela Evolution). Uma instância por empresa
 // (`instanciaDaEmpresa`); o webhook dela aponta para /api/public/atendimento/whatsapp/<canal> com o segredo do canal
 // no cabeçalho x-atd-token. Canal e segredo são gravados com a chave admin (a RLS não deixa o painel gravar);
 // quem pede é sempre o admin da empresa logado.

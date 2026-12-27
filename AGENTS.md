@@ -16,8 +16,18 @@
   daqui ficou desligada (`prospeccao_config.email_ativo`, `rodada_ativa` e `followup_ativo` falsos): não religue, senão
   as empresas recebem e-mail em dobro. O SAIR e os contatados daqui foram levados para o bloqueio do AMT Social.
 
-## AMT Atende (chatbot de atendimento, `/atendimento`)
+## AMT Assist (chatbot de atendimento, `/atendimento`)
 
+- Nome do produto: **AMT Assist** (era AMT Atende até 27/12/2026; decisão do dono). O nome aparece por `ATD_NOME`
+  (`components/atendimento/atd-ui.tsx`); identificadores internos (`atd_*`, `/atendimento`, instâncias `atd-*`) ficam.
+  `/amt-atende` redireciona (301) para `/amt-assist`. Marca em `public/brand/assist-*` (símbolo, letreiro claro/branco,
+  horizontal e ícones), feita no padrão da família (AMT em letra geométrica com o M na cor do produto, âmbar; nome
+  espaçado embaixo); o gerador fica fora do Git.
+- Tema claro e escuro só na área `/atendimento` (`components/atendimento/tema.tsx`): a escolha fica no navegador
+  (`atd-tema`, padrão = sistema), o `<html>` ganha `atd` + `dark` ou `atd-claro` (tokens do claro em `styles.css`) e o
+  script `SCRIPT_TEMA_ATD` do `__root` aplica antes de pintar. Tela nova usa os tokens (`bg-card`, `border`,
+  `text-muted-foreground`) ou par `cor dark:cor`, nunca `white/`/`black/` fixos. Telas do painel usam `AtdShell` (barra
+  lateral no computador, barra de baixo no celular) e `CabecalhoPagina`; item novo do menu entra em `NAVEGACAO`.
 - Escopo e decisões do dono em `docs/atendimento/escopo.md`. Só receptivo: o robô responde quando o cliente escreve e
   nunca inicia conversa, campanha nem sequência. Sem IA na 1ª versão.
 - As regras ficam em funções puras de `src/lib/atendimento` (`motor.ts`, `fluxo.ts`, `grafo.ts`, `pix.ts`,
@@ -75,7 +85,7 @@
   confere as faturas recentes. A conta do Mercado Pago é a mesma do Dojo Manager (decisão do dono, 27/12/2026; o webhook do Dojo ignora `atd:`). Não há lembrete
   por e-mail: o aviso aparece no painel nos 3 últimos dias. Cancelar cancela a fatura em aberto, vence o link, e o robô
   responde até o fim do que já foi pago.
-- Página de divulgação do AMT Atende: `/amt-atende` (pública, no sitemap e no llms.txt). Textos em `site-content.ts`
+- Página de divulgação do AMT Assist: `/amt-assist` (pública, no sitemap e no llms.txt). Textos em `site-content.ts`
   (`ATENDE_*`) e preços lidos de `cobranca.ts`: descreva só o que o `/atendimento` já faz e, ao mudar uma tela, regra ou
   preço dele, confira esses textos. A ilustração (`components/site/atende-visual.tsx`) é desenho, não print.
 - Home (`/`): "Sistemas em operação" é um carrossel horizontal que anda sozinho (`CarrosselSistemas` em `routes/index.tsx`),

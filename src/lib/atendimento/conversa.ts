@@ -1,4 +1,4 @@
-// AMT Atende — quando o robô responde numa conversa real (WhatsApp/Instagram). Função pura; o servidor só aplica.
+// AMT Assist — quando o robô responde numa conversa real (WhatsApp/Instagram). Função pura; o servidor só aplica.
 // - Assinatura bloqueada: o robô não responde (as mensagens continuam gravadas para a equipe).
 // - Mensagem antiga (o número reconectou e o WhatsApp entregou o atraso): não responde.
 // - Conversa com a equipe (o robô transferiu ou alguém respondeu pelo celular): o robô fica pausado até

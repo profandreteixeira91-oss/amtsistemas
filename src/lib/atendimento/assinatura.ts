@@ -1,4 +1,4 @@
-// AMT Atende — quem pode usar: teste grátis de 14 dias e depois a mensalidade (decisão do dono, 26/12/2026).
+// AMT Assist — quem pode usar: teste grátis de 14 dias e depois a mensalidade (decisão do dono, 26/12/2026).
 // Única regra de acesso: o painel, o motor (WhatsApp/Instagram) e o servidor perguntam aqui. Função pura.
 
 export const DIAS_TESTE = 14;

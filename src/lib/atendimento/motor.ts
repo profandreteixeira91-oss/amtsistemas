@@ -1,4 +1,4 @@
-// AMT Atende — motor do atendimento: (estado da conversa + mensagem recebida + fluxos) → respostas + novo estado.
+// AMT Assist — motor do atendimento: (estado da conversa + mensagem recebida + fluxos) → respostas + novo estado.
 // Função pura, sem rede nem banco: a mesma conta serve o WhatsApp, o Instagram e o simulador do editor.
 // Regra de ouro (decisão do dono): só receptivo. O motor só roda quando chega mensagem do cliente; ele nunca
 // inicia conversa. Quem chama decide antes se a conversa está com a equipe (pausa) e se a mensagem é de robô/grupo.

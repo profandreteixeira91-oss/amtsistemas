@@ -25,7 +25,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ATD_NOME, AtdProtegido, AtdTopo, Campo } from "@/components/atendimento/atd-ui";
+import { ATD_NOME, AtdProtegido, AtdShell, Campo } from "@/components/atendimento/atd-ui";
 import { cn } from "@/lib/utils";
 import { precisaResposta, situacaoDaConversa } from "@/lib/atendimento/conversa";
 import {
@@ -128,25 +128,16 @@ function Conversas() {
   const abrir = (id: string | undefined) => void navigate({ search: id ? { c: id } : {} });
 
   return (
-    <div className="flex h-dvh flex-col bg-background">
-      <AtdTopo />
-      <main className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 border-x">
+    <AtdShell largura="cheia">
+      <div className="flex min-h-0 w-full flex-1">
         <aside
           className={cn(
-            "flex min-h-0 w-full flex-col border-r md:w-80 md:shrink-0",
+            "flex min-h-0 w-full flex-col border-r bg-card/40 md:w-[340px] md:shrink-0",
             abertaId && "hidden md:flex",
           )}
         >
-          <div className="space-y-3 border-b p-3">
-            <div className="flex items-center justify-between">
-              <Link
-                to="/atendimento"
-                className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
-              >
-                <ChevronLeft className="mr-1 h-4 w-4" /> Painel
-              </Link>
-              <h1 className="font-semibold">Conversas</h1>
-            </div>
+          <div className="space-y-3 border-b p-4">
+            <h1 className="px-0.5 text-lg font-semibold tracking-tight">Conversas</h1>
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
@@ -169,8 +160,10 @@ function Conversas() {
                   type="button"
                   onClick={() => setFiltro(v)}
                   className={cn(
-                    "rounded-full px-3 py-1 transition-colors",
-                    filtro === v ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    filtro === v
+                      ? "border-primary/40 bg-primary/15 text-foreground"
+                      : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
                   )}
                 >
                   {r}
@@ -244,14 +237,16 @@ function Conversas() {
             />
           ) : (
             <div className="m-auto max-w-xs p-6 text-center text-sm text-muted-foreground">
-              <Inbox className="mx-auto mb-2 h-8 w-8" />
+              <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border bg-card shadow-sm">
+                <Inbox className="h-5 w-5" />
+              </span>
               Escolha uma conversa. Em “Para responder” ficam as que o robô passou para a equipe e
               estão esperando resposta.
             </div>
           )}
         </section>
-      </main>
-    </div>
+      </div>
+    </AtdShell>
   );
 }
 

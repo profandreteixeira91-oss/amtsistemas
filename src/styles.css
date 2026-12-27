@@ -341,32 +341,99 @@
   }
 }
 
-/* AMT Atende — editor de fluxo (React Flow) no tema escuro premium: setas suaves, destaque âmbar. */
+/*
+ * AMT Assist — tema claro (o escuro usa os tokens de :root). O <html> ganha `atd-claro` ou `dark` dentro de
+ * /atendimento (src/components/atendimento/tema.tsx). Mesmo âmbar da marca, superfícies brancas e cinza frio.
+ */
+html.atd-claro {
+  color-scheme: light;
+  --background: oklch(0.982 0.003 260);
+  --foreground: oklch(0.2 0.015 260);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.015 260);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.015 260);
+  --primary: oklch(0.76 0.16 72);
+  --primary-foreground: oklch(0.2 0.03 60);
+  --secondary: oklch(0.96 0.004 260);
+  --secondary-foreground: oklch(0.22 0.015 260);
+  --muted: oklch(0.96 0.004 260);
+  --muted-foreground: oklch(0.5 0.014 260);
+  --accent: oklch(0.96 0.035 85);
+  --accent-foreground: oklch(0.32 0.06 60);
+  --destructive: oklch(0.57 0.22 25);
+  --destructive-foreground: oklch(0.99 0 0);
+  --success: oklch(0.6 0.16 155);
+  --success-foreground: oklch(0.99 0 0);
+  --warning: oklch(0.75 0.16 80);
+  --warning-foreground: oklch(0.2 0.03 60);
+  --border: oklch(0.91 0.005 260);
+  --input: oklch(0.88 0.006 260);
+  --ring: oklch(0.72 0.16 70);
+  --sidebar: oklch(0.99 0.002 260);
+  --sidebar-foreground: oklch(0.3 0.015 260);
+  --sidebar-primary: oklch(0.76 0.16 72);
+  --sidebar-primary-foreground: oklch(0.2 0.03 60);
+  --sidebar-accent: oklch(0.955 0.006 260);
+  --sidebar-accent-foreground: oklch(0.2 0.015 260);
+  --sidebar-border: oklch(0.91 0.005 260);
+  --sidebar-ring: oklch(0.72 0.16 70);
+  --gradient-primary: linear-gradient(135deg, oklch(0.8 0.16 78), oklch(0.7 0.19 50));
+  --gradient-surface: linear-gradient(180deg, oklch(1 0 0), oklch(0.982 0.003 260));
+  --shadow-glow: 0 8px 24px -10px oklch(0.72 0.17 60 / 0.55);
+  --shadow-elegant: 0 12px 32px -14px oklch(0.25 0.03 260 / 0.22);
+}
+html.atd-claro body {
+  background-color: var(--background);
+}
+/* No claro, texto e ícone "text-primary" usam um âmbar mais escuro (o âmbar puro some no branco). */
+html.atd-claro .text-primary {
+  color: oklch(0.55 0.15 60);
+}
+/* Cor de texto de destaque legível nos dois temas (o âmbar puro some no branco). */
+.atd .atd-destaque {
+  color: oklch(0.55 0.15 60);
+}
+.atd.dark .atd-destaque {
+  color: var(--primary);
+}
+
+/* AMT Assist — editor de fluxo (React Flow): setas suaves, destaque âmbar; claro por padrão, escuro com .dark. */
 .atd-fluxo {
+  --atd-fluxo-superficie: oklch(1 0 0 / 0.94);
+  --atd-fluxo-sombra: 0 10px 30px -14px oklch(0.25 0.03 260 / 0.28);
   --xy-background-color: transparent;
-  --xy-edge-stroke: oklch(1 0 0 / 0.22);
+  --xy-edge-stroke: oklch(0.45 0.015 260 / 0.38);
   --xy-edge-stroke-width: 1.6;
   --xy-edge-stroke-selected: var(--primary);
   --xy-connectionline-stroke: var(--primary);
   --xy-connectionline-stroke-width: 2;
   --xy-attribution-background-color: transparent;
-  --xy-minimap-background-color: oklch(0.17 0.006 260 / 0.92);
+  --xy-minimap-background-color: var(--atd-fluxo-superficie);
+  --xy-minimap-mask-background-color: oklch(0.6 0.01 260 / 0.18);
+  --xy-minimap-mask-stroke-color: oklch(0.72 0.16 70 / 0.7);
+  --xy-minimap-mask-stroke-width: 2;
+  --xy-controls-button-background-color: var(--atd-fluxo-superficie);
+  --xy-controls-button-background-color-hover: var(--muted);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: oklch(0.55 0.15 60);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: var(--atd-fluxo-sombra);
+  --xy-selection-background-color: oklch(0.78 0.16 75 / 0.08);
+  --xy-selection-border: 1px dashed oklch(0.72 0.16 70 / 0.7);
+}
+.dark .atd-fluxo {
+  --atd-fluxo-superficie: oklch(0.19 0.006 260 / 0.92);
+  --atd-fluxo-sombra: 0 10px 30px -12px oklch(0 0 0 / 0.7);
+  --xy-edge-stroke: oklch(1 0 0 / 0.22);
   --xy-minimap-mask-background-color: oklch(0.12 0.005 260 / 0.65);
   --xy-minimap-mask-stroke-color: oklch(0.78 0.16 75 / 0.6);
-  --xy-minimap-mask-stroke-width: 2;
-  --xy-controls-button-background-color: oklch(0.19 0.006 260 / 0.92);
-  --xy-controls-button-background-color-hover: oklch(0.26 0.01 260);
-  --xy-controls-button-color: oklch(0.85 0.005 90);
   --xy-controls-button-color-hover: var(--primary);
-  --xy-controls-button-border-color: oklch(1 0 0 / 0.08);
-  --xy-controls-box-shadow: 0 10px 30px -12px oklch(0 0 0 / 0.7);
-  --xy-selection-background-color: oklch(0.78 0.16 75 / 0.08);
-  --xy-selection-border: 1px dashed oklch(0.78 0.16 75 / 0.6);
 }
 .atd-fluxo .react-flow__controls {
   overflow: hidden;
   border-radius: 0.875rem;
-  border: 1px solid oklch(1 0 0 / 0.08);
+  border: 1px solid var(--border);
 }
 .atd-fluxo .react-flow__controls-button {
   width: 32px;
@@ -375,8 +442,8 @@
 .atd-fluxo .react-flow__minimap {
   overflow: hidden;
   border-radius: 0.875rem;
-  border: 1px solid oklch(1 0 0 / 0.08);
-  box-shadow: 0 10px 30px -12px oklch(0 0 0 / 0.7);
+  border: 1px solid var(--border);
+  box-shadow: var(--atd-fluxo-sombra);
 }
 .atd-fluxo .react-flow__edge.selected .react-flow__edge-path,
 .atd-fluxo .react-flow__edge:focus .react-flow__edge-path {

@@ -1,4 +1,4 @@
-// AMT Atende — chamadas à Evolution API (só no servidor). Segredos no Worker: EVOLUTION_API_URL e EVOLUTION_API_KEY
+// AMT Assist — chamadas à Evolution API (só no servidor). Segredos no Worker: EVOLUTION_API_URL e EVOLUTION_API_KEY
 // (painel da Cloudflare, tipo Secret; nunca no wrangler.jsonc nem com VITE_). ATD_PUBLIC_URL muda o endereço do
 // webhook (padrão https://amtsistemas.com.br), para testar em outro domínio.
 

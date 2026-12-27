@@ -324,7 +324,7 @@ export const WHATSAPP_FAQ: Faq[] = [
   },
 ];
 
-/* AMT Atende (/amt-atende): só o que o sistema já faz. Ao mudar uma tela do /atendimento, confira estes textos. */
+/* AMT Assist (/amt-assist): só o que o sistema já faz. Ao mudar uma tela do /atendimento, confira estes textos. */
 
 export const ATENDE_RESUMO =
   "Robô de atendimento para o WhatsApp da empresa: você monta as respostas num fluxograma de arrastar e soltar (ou parte de um modelo pronto), conecta o número pelo QR Code e o robô responde na hora quem escreve, com texto, foto, vídeo, PDF, localização e PIX. Quando precisa de gente, a equipe assume a conversa pelo painel.";
@@ -404,13 +404,13 @@ export const ATENDE_CUIDADOS: string[] = [
   "Só responde quem escreve: nada de disparo em massa nem mensagem para quem não pediu.",
   "Responde exatamente o que você escreveu. Não há inteligência artificial inventando preço ou regra.",
   "A equipe assume a conversa quando quiser, e o robô fica quieto nela até a equipe devolver, por no máximo 12 horas.",
-  "O seu número continua no seu celular: o AMT Atende entra como um aparelho conectado, como o WhatsApp Web.",
+  "O seu número continua no seu celular: o AMT Assist entra como um aparelho conectado, como o WhatsApp Web.",
 ];
 
 export const ATENDE_FAQ: Faq[] = [
   {
     q: "Preciso de um número novo de WhatsApp?",
-    a: "Não. O AMT Atende usa o número que a empresa já tem, comum ou Business. Você conecta lendo um QR Code, como no WhatsApp Web, e o número continua funcionando no celular.",
+    a: "Não. O AMT Assist usa o número que a empresa já tem, comum ou Business. Você conecta lendo um QR Code, como no WhatsApp Web, e o número continua funcionando no celular.",
   },
   {
     q: "O robô usa inteligência artificial?",
@@ -422,7 +422,7 @@ export const ATENDE_FAQ: Faq[] = [
   },
   {
     q: "Tem risco de bloqueio do WhatsApp?",
-    a: "A conexão por QR Code não é a API oficial da Meta, então nenhum sistema desse tipo consegue garantir que não haja bloqueio. O AMT Atende reduz o risco porque só responde quem escreve, com pausa entre as mensagens, e nunca faz disparo em massa.",
+    a: "A conexão por QR Code não é a API oficial da Meta, então nenhum sistema desse tipo consegue garantir que não haja bloqueio. O AMT Assist reduz o risco porque só responde quem escreve, com pausa entre as mensagens, e nunca faz disparo em massa.",
   },
   {
     q: "Como funciona o PIX?",
@@ -434,7 +434,7 @@ export const ATENDE_FAQ: Faq[] = [
   },
   {
     q: "Funciona no Instagram?",
-    a: "Ainda não. O Direct do Instagram vai entrar no plano Profissional. Hoje o AMT Atende funciona no WhatsApp.",
+    a: "Ainda não. O Direct do Instagram vai entrar no plano Profissional. Hoje o AMT Assist funciona no WhatsApp.",
   },
   {
     q: "O que acontece se o teste acabar e eu não assinar?",

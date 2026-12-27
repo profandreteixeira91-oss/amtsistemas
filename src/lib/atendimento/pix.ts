@@ -1,4 +1,4 @@
-// AMT Atende — PIX direto na chave da empresa (BR Code estático do Banco Central, o "copia e cola"), sem gateway.
+// AMT Assist — PIX direto na chave da empresa (BR Code estático do Banco Central, o "copia e cola"), sem gateway.
 // Função pura: a mesma conta serve o motor, o editor (prévia do QR) e o envio pelo canal. O robô não confere o
 // pagamento: quem confere é a empresa, no extrato do banco dela.
 // Formato: Manual do BR Code (EMV-MPM) + Manual de Padrões para Iniciação do PIX, campo 26 = br.gov.bcb.pix.

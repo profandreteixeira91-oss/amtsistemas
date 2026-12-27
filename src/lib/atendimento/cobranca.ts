@@ -1,4 +1,4 @@
-// AMT Atende — mensalidade (funções puras). Preço por tabela: a assinatura guarda a tabela em que entrou
+// AMT Assist — mensalidade (funções puras). Preço por tabela: a assinatura guarda a tabela em que entrou
 // (`atd_assinaturas.tabela_preco`), e preço novo vale só para assinatura nova. Todo valor cobrado sai de `precoDoPlano`.
 // Cobrança pelo Mercado Pago (decisão do dono, 26/12/2026): uma fatura por período (`atd_pagamentos`), paga no checkout
 // (PIX, cartão ou boleto). Cada fatura paga libera de seu vencimento até o mesmo dia do mês seguinte (ou do ano
@@ -150,7 +150,7 @@ export const referenciaFatura = (faturaId: string) => `atd:${faturaId}`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Id da fatura a partir do `external_reference`; null se não é do AMT Atende. */
+/** Id da fatura a partir do `external_reference`; null se não é do AMT Assist. */
 export function faturaDaReferencia(ref: unknown): string | null {
   if (typeof ref !== "string" || !ref.startsWith("atd:")) return null;
   const id = ref.slice(4);

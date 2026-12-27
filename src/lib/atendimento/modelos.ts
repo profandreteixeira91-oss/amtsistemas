@@ -1,4 +1,4 @@
-// AMT Atende — modelos prontos por tipo de negócio (decisão do dono: pousada, passeio, restaurante, comércio).
+// AMT Assist — modelos prontos por tipo de negócio (decisão do dono: pousada, passeio, restaurante, comércio).
 // Função pura: dados da empresa → fluxo completo e já ligado, que o dono ajusta no editor. Informação que o dono não
 // preencheu fica de fora do texto (nunca vai "[preencha aqui]" para o cliente).
 // Depois do PIX o atendimento sempre passa para a equipe: o comprovante que o cliente manda chega numa conversa

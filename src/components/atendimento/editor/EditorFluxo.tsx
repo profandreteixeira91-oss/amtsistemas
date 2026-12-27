@@ -63,6 +63,8 @@ import { NoBloco, type DadosNo, type NoFluxo } from "./NoBloco";
 import { PainelBloco } from "./PainelBloco";
 import { DialogoPix } from "./Pix";
 import { Simulador } from "./Simulador";
+import { BotaoTema } from "../atd-ui";
+import { useTemaAtd } from "../tema";
 
 const TIPO_ARRASTO = "application/x-atd-bloco";
 const nodeTypes = { bloco: NoBloco };
@@ -96,6 +98,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
   const [simulando, setSimulando] = useState(false);
   const [blocoSimulado, setBlocoSimulado] = useState<string | null>(null);
   const somenteLeitura = !inicial.admin;
+  const { escuro } = useTemaAtd();
 
   const outrosIds = useMemo(() => inicial.outros.map((o) => o.id), [inicial.outros]);
   const { problemas, fluxo: fluxoConferido } = useMemo(
@@ -359,7 +362,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
   return (
     <div className="flex h-dvh flex-col bg-background">
       {/* barra de cima */}
-      <header className="relative z-20 border-b border-white/[0.06] bg-card/70 backdrop-blur-xl">
+      <header className="relative z-20 border-b border-border bg-card/70 backdrop-blur-xl">
         <div className="flex items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-3">
           <Button
             asChild
@@ -382,11 +385,11 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
               disabled={somenteLeitura}
               placeholder="Nome do fluxo"
               aria-label="Nome do fluxo"
-              className="w-full max-w-72 truncate rounded-lg bg-transparent px-1.5 py-0.5 text-[15px] font-semibold tracking-tight outline-none transition-colors placeholder:text-muted-foreground hover:bg-white/5 focus:bg-white/5 focus:ring-1 focus:ring-primary/50 disabled:hover:bg-transparent"
+              className="w-full max-w-72 truncate rounded-lg bg-transparent px-1.5 py-0.5 text-[15px] font-semibold tracking-tight outline-none transition-colors placeholder:text-muted-foreground hover:bg-foreground/5 focus:bg-foreground/5 focus:ring-1 focus:ring-primary/50 disabled:hover:bg-transparent"
             />
             <div className="flex min-w-0 items-center gap-2 px-1.5 text-[11px] text-muted-foreground">
               <EstadoSalvo estado={estadoSalvo} />
-              <span aria-hidden className="h-1 w-1 shrink-0 rounded-full bg-white/20" />
+              <span aria-hidden className="h-1 w-1 shrink-0 rounded-full bg-foreground/20" />
               <span className="flex min-w-0 items-center gap-1.5 truncate">
                 <span
                   aria-hidden
@@ -416,6 +419,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <BotaoTema className="hidden h-9 w-9 sm:inline-flex" />
             {!somenteLeitura ? (
               <Button
                 variant="ghost"
@@ -436,8 +440,9 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
               variant="outline"
               size="sm"
               className={cn(
-                "h-9 rounded-xl border-white/10 bg-white/[0.03] px-2.5",
-                simulando && "border-emerald-500/50 bg-emerald-500/10 text-emerald-300",
+                "h-9 rounded-xl border-border bg-foreground/[0.03] px-2.5",
+                simulando &&
+                  "border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
               )}
               onClick={() => {
                 setSimulando((v) => !v);
@@ -455,7 +460,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
               size="sm"
               onClick={() => setVerProblemas((v) => !v)}
               className={cn(
-                "relative h-9 rounded-xl border-white/10 bg-white/[0.03] px-2.5",
+                "relative h-9 rounded-xl border-border bg-foreground/[0.03] px-2.5",
                 erros.length && "border-destructive/50 text-destructive",
               )}
               aria-label={erros.length ? `${erros.length} pendências` : "Conferir"}
@@ -496,7 +501,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* paleta: coluna no computador, faixa de baixo no celular */}
         {!somenteLeitura ? (
-          <aside className="relative order-2 shrink-0 border-t border-white/[0.06] bg-card/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:order-1 lg:w-64 lg:border-r lg:border-t-0 lg:bg-card/40 lg:pb-0">
+          <aside className="relative order-2 shrink-0 border-t border-border bg-card/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:order-1 lg:w-64 lg:border-r lg:border-t-0 lg:bg-card/40 lg:pb-0">
             <div className="hidden px-4 pb-2 pt-4 lg:block">
               <p className="text-sm font-semibold tracking-tight">Blocos</p>
               <p className="text-[11px] text-muted-foreground">
@@ -565,14 +570,14 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
             }}
             minZoom={0.2}
             proOptions={{ hideAttribution: true }}
-            colorMode="dark"
+            colorMode={escuro ? "dark" : "light"}
             connectionLineType={ConnectionLineType.SmoothStep}
           >
             <Background
               variant={BackgroundVariant.Dots}
               gap={22}
               size={1.4}
-              color="oklch(1 0 0 / 0.1)"
+              color={escuro ? "oklch(1 0 0 / 0.1)" : "oklch(0.4 0.01 260 / 0.22)"}
             />
             <Controls showInteractive={false} className="max-md:!hidden" />
             <MiniMap
@@ -587,7 +592,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
 
           {vazio && !somenteLeitura ? (
             <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4 lg:bottom-10">
-              <div className="flex max-w-sm items-center gap-3 rounded-2xl border border-white/10 bg-card/90 px-4 py-3 shadow-[var(--shadow-elegant)] backdrop-blur-xl">
+              <div className="flex max-w-sm items-center gap-3 rounded-2xl border border-border bg-card/90 px-4 py-3 shadow-[var(--shadow-elegant)] backdrop-blur-xl">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 ring-1 ring-primary/30">
                   <Sparkles className="h-4 w-4 text-primary" />
                 </span>
@@ -604,10 +609,10 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
           ) : null}
 
           {verProblemas ? (
-            <div className="absolute left-3 top-3 z-10 flex max-h-[60%] w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/10 bg-card/90 shadow-[var(--shadow-elegant)] backdrop-blur-xl">
-              <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2.5">
+            <div className="absolute left-3 top-3 z-10 flex max-h-[60%] w-80 max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border bg-card/90 shadow-[var(--shadow-elegant)] backdrop-blur-xl">
+              <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
                 {problemas.length ? (
-                  <AlertTriangle className="h-4 w-4 text-amber-400" />
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                 ) : (
                   <CheckCircle2 className="h-4 w-4 text-emerald-400" />
                 )}
@@ -630,7 +635,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
                     <li key={i}>
                       <button
                         type="button"
-                        className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5"
+                        className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-foreground/5"
                         onClick={() => p.bloco && setSelecionado(p.bloco)}
                       >
                         <span
@@ -640,7 +645,13 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
                             p.nivel === "erro" ? "bg-destructive" : "bg-amber-400",
                           )}
                         />
-                        <span className={p.nivel === "erro" ? "text-red-300" : "text-amber-200/90"}>
+                        <span
+                          className={
+                            p.nivel === "erro"
+                              ? "text-red-600 dark:text-red-300"
+                              : "text-amber-800 dark:text-amber-200"
+                          }
+                        >
                           {p.mensagem}
                         </span>
                       </button>
@@ -660,7 +671,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
         {simulando ? (
           <aside
             className={cn(
-              "fixed inset-0 z-30 bg-background lg:static lg:order-3 lg:w-96 lg:border-l lg:border-white/[0.06] lg:bg-card/40",
+              "fixed inset-0 z-30 bg-background lg:static lg:order-3 lg:w-96 lg:border-l lg:border-border lg:bg-card/40",
               bloco && "hidden",
             )}
           >
@@ -681,10 +692,10 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
 
         {/* painel do bloco: lateral no computador, gaveta de baixo no celular */}
         {bloco ? (
-          <aside className="fixed inset-x-0 bottom-0 z-20 flex max-h-[72dvh] flex-col rounded-t-3xl border-t border-white/10 bg-card shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.8)] lg:static lg:order-3 lg:max-h-none lg:w-96 lg:rounded-none lg:border-l lg:border-t-0 lg:border-white/[0.06] lg:bg-card/40 lg:shadow-none">
+          <aside className="fixed inset-x-0 bottom-0 z-20 flex max-h-[72dvh] flex-col rounded-t-3xl border-t border-border bg-card shadow-[0_-20px_60px_-24px_oklch(0_0_0/0.45)] lg:static lg:order-3 lg:max-h-none lg:w-96 lg:rounded-none lg:border-l lg:border-t-0 lg:border-border lg:bg-card/40 lg:shadow-none">
             <span
               aria-hidden
-              className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-white/15 lg:hidden"
+              className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-foreground/15 lg:hidden"
             />
             <div className="min-h-0 flex-1 pb-[env(safe-area-inset-bottom)] lg:pb-0">
               <PainelBloco
@@ -716,7 +727,7 @@ export function EditorFluxo({ inicial }: { inicial: FluxoEditor }) {
 function EstadoSalvo({ estado }: { estado: "salvo" | "pendente" | "salvando" | "erro" }) {
   if (estado === "erro")
     return (
-      <span className="flex shrink-0 items-center gap-1 text-red-300">
+      <span className="flex shrink-0 items-center gap-1 text-red-600 dark:text-red-300">
         <AlertTriangle className="h-3 w-3" />
         <span>
           Não salvou<span className="hidden sm:inline">. Confira a internet</span>
@@ -731,7 +742,7 @@ function EstadoSalvo({ estado }: { estado: "salvo" | "pendente" | "salvando" | "
       </span>
     );
   return (
-    <span className="flex shrink-0 items-center gap-1 text-emerald-300/90">
+    <span className="flex shrink-0 items-center gap-1 text-emerald-700 dark:text-emerald-300">
       <Check className="h-3 w-3" />
       Salvo
     </span>
@@ -752,11 +763,11 @@ function ItemPaleta({ tipo, onTocar }: { tipo: TipoBloco; onTocar: () => void })
       }}
       onClick={onTocar}
       title={v.ajuda}
-      className="group flex shrink-0 cursor-grab items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-left transition-all hover:-translate-y-px hover:border-white/20 hover:bg-white/[0.06] hover:shadow-[0_8px_24px_-12px_rgb(0_0_0/0.8)] active:cursor-grabbing active:scale-[0.98] lg:w-full"
+      className="group flex shrink-0 cursor-grab items-center gap-2.5 rounded-xl border border-border bg-foreground/[0.03] px-2.5 py-2 text-left transition-all hover:-translate-y-px hover:border-foreground/20 hover:bg-foreground/[0.05] hover:shadow-[var(--shadow-elegant)] active:cursor-grabbing active:scale-[0.98] lg:w-full"
     >
       <span
         className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-white/10",
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-foreground/10",
           v.cor,
         )}
       >

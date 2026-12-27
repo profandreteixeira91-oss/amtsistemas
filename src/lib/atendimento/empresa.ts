@@ -1,8 +1,8 @@
-// AMT Atende — empresa do usuário logado, para as funções de servidor (recebe o cliente com a RLS do usuário).
+// AMT Assist — empresa do usuário logado, para as funções de servidor (recebe o cliente com a RLS do usuário).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
-/** Empresa do AMT Atende do usuário logado e se ele é admin dela. */
+/** Empresa do AMT Assist do usuário logado e se ele é admin dela. */
 export async function minhaEmpresa(ctx: {
   supabase: SupabaseClient<Database>;
   userId: string;

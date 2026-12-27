@@ -40,7 +40,7 @@ async function buildLlmsTxt(): Promise<string> {
 
   return `# ${SITE_NAME}
 
-> Empresa brasileira de tecnologia que desenvolve sistemas White Label com a marca do cliente, sites, softwares para Windows, aplicativos Android e iOS, lojas virtuais e automações sob medida. Também mantém produtos próprios: o AMT OptiOne (gestão de óticas), o AMT Dojo Manager (gestão de academias de artes marciais), o AMT Atende (chatbot para WhatsApp) e o app Viva Rota dos Milagres.
+> Empresa brasileira de tecnologia que desenvolve sistemas White Label com a marca do cliente, sites, softwares para Windows, aplicativos Android e iOS, lojas virtuais e automações sob medida. Também mantém produtos próprios: o AMT OptiOne (gestão de óticas), o AMT Dojo Manager (gestão de academias de artes marciais), o AMT Assist (chatbot para WhatsApp) e o app Viva Rota dos Milagres.
 
 A AMT Sistemas e Soluções (também chamada de "AMT Sistemas") atende empresas de todo o Brasil. No modelo White Label, a AMT desenvolve, hospeda, atualiza e dá suporte ao sistema, e o cliente apresenta a solução com o próprio nome, logotipo, cores e domínio.
 
@@ -60,8 +60,8 @@ ${WHATSAPP_AUTOMACOES.map((m) => `- **${m.titulo}**: ${m.texto}`).join("\n")}
 ## Produtos próprios
 ${SISTEMAS.map((s) => `- [${s.label}](${absoluteUrl(s.href)})`).join("\n")}
 
-## AMT Atende — chatbot para WhatsApp
-${ATENDE_RESUMO} Teste grátis de 14 dias, sem cartão; plano Essencial R$ 97/mês ou R$ 970/ano. Página: ${absoluteUrl("/amt-atende")}
+## AMT Assist — chatbot para WhatsApp
+${ATENDE_RESUMO} Teste grátis de 14 dias, sem cartão; plano Essencial R$ 97/mês ou R$ 970/ano. Página: ${absoluteUrl("/amt-assist")}
 
 ${ATENDE_RECURSOS.map((r) => `- **${r.titulo}**: ${r.texto}`).join("\n")}
 
@@ -82,7 +82,7 @@ ${faqMarkdown(SOB_MEDIDA_FAQ)}
 ## Perguntas frequentes — Automação de WhatsApp
 ${faqMarkdown(WHATSAPP_FAQ)}
 
-## Perguntas frequentes — AMT Atende
+## Perguntas frequentes — AMT Assist
 ${faqMarkdown(ATENDE_FAQ)}
 
 ## Perguntas frequentes — AMT OptiOne

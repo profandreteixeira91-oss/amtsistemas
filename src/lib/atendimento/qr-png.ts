@@ -1,4 +1,4 @@
-// AMT Atende — QR Code em PNG (base64) para mandar como imagem no WhatsApp: o QR do PIX.
+// AMT Assist — QR Code em PNG (base64) para mandar como imagem no WhatsApp: o QR do PIX.
 // Sem dependência de Node (zlib/Buffer): a matriz vem do `qrcode` (JavaScript puro) e o PNG é montado aqui, com o
 // CompressionStream("deflate") que existe no Worker da Cloudflare, no Node 18+ e no navegador.
 import QRCode from "qrcode";

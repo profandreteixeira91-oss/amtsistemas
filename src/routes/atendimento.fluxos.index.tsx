@@ -17,7 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { ATD_NOME, AtdProtegido, AtdTopo } from "@/components/atendimento/atd-ui";
+import { ATD_NOME, AtdProtegido, AtdShell, CabecalhoPagina } from "@/components/atendimento/atd-ui";
 import {
   atdAtivarFluxo,
   atdCriarFluxo,
@@ -72,109 +72,102 @@ function Fluxos() {
   const fluxos = lista.data?.fluxos ?? [];
 
   return (
-    <div className="min-h-dvh bg-background">
-      <AtdTopo />
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6">
-        <div>
-          <Link
-            to="/atendimento"
-            className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ChevronLeft className="mr-1 h-4 w-4" /> Painel
-          </Link>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">Fluxos de atendimento</h1>
-          <p className="text-sm text-muted-foreground">
+    <AtdShell largura="larga">
+      <CabecalhoPagina
+        titulo="Fluxos de atendimento"
+        descricao={
+          <>
             Cada fluxo é um caminho que o robô segue. Um fluxo com início em “qualquer mensagem”
             atende todo mundo; outros podem abrir por palavra-chave (ex.: “reserva”).
-          </p>
-        </div>
+          </>
+        }
+      />
 
-        {admin ? (
-          <form
-            className="flex flex-wrap gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (nome.trim()) novo.mutate(nome.trim());
-            }}
-          >
-            <Input
-              value={nome}
-              onChange={(e) => setNome(e.target.value)}
-              placeholder="Nome do fluxo (ex.: Atendimento principal)"
-              maxLength={80}
-              className="max-w-sm"
-            />
-            <Button type="submit" disabled={!nome.trim() || novo.isPending}>
-              {novo.isPending ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Plus className="mr-2 h-4 w-4" />
-              )}
-              Criar em branco
-            </Button>
-            <Button asChild variant="default" className="sm:ml-auto">
+      {admin ? (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (nome.trim()) novo.mutate(nome.trim());
+          }}
+        >
+          <Input
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Nome do fluxo (ex.: Atendimento principal)"
+            maxLength={80}
+            className="max-w-sm"
+          />
+          <Button type="submit" disabled={!nome.trim() || novo.isPending}>
+            {novo.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Plus className="mr-2 h-4 w-4" />
+            )}
+            Criar em branco
+          </Button>
+          <Button asChild variant="default" className="sm:ml-auto">
+            <Link to="/atendimento/fluxos/novo">
+              <Sparkles className="mr-2 h-4 w-4" />
+              Começar por um modelo
+            </Link>
+          </Button>
+        </form>
+      ) : null}
+
+      {lista.isLoading ? (
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      ) : lista.error ? (
+        <p className="text-sm text-destructive">Não consegui carregar os fluxos.</p>
+      ) : fluxos.length === 0 ? (
+        <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+          <GitBranch className="mx-auto mb-2 h-6 w-6" />
+          <p>Nenhum fluxo ainda.</p>
+          {admin ? (
+            <Button asChild className="mt-4">
               <Link to="/atendimento/fluxos/novo">
                 <Sparkles className="mr-2 h-4 w-4" />
-                Começar por um modelo
+                Montar pelo modelo do meu negócio
               </Link>
             </Button>
-          </form>
-        ) : null}
-
-        {lista.isLoading ? (
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        ) : lista.error ? (
-          <p className="text-sm text-destructive">Não consegui carregar os fluxos.</p>
-        ) : fluxos.length === 0 ? (
-          <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-            <GitBranch className="mx-auto mb-2 h-6 w-6" />
-            <p>Nenhum fluxo ainda.</p>
-            {admin ? (
-              <Button asChild className="mt-4">
-                <Link to="/atendimento/fluxos/novo">
-                  <Sparkles className="mr-2 h-4 w-4" />
-                  Montar pelo modelo do meu negócio
-                </Link>
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <ul className="divide-y rounded-2xl border bg-card">
-            {fluxos.map((f) => (
-              <li key={f.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <Link to="/atendimento/fluxos/$id" params={{ id: f.id }} className="min-w-0 flex-1">
-                  <p className="truncate font-medium hover:underline">{f.nome}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {f.publicadoEm
-                      ? `Publicado em ${new Date(f.publicadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
-                      : "Ainda não publicado"}
-                    {f.publicadoEm && f.pendente ? " · tem mudanças não publicadas" : ""}
-                  </p>
-                </Link>
-                <label className="flex items-center gap-2 text-sm">
-                  <Switch
-                    checked={f.ativo}
-                    disabled={!admin || !f.publicadoEm || liga.isPending}
-                    onCheckedChange={(ativo) => liga.mutate({ id: f.id, ativo })}
-                    aria-label={f.ativo ? "Desligar fluxo" : "Ligar fluxo"}
-                  />
-                  {f.ativo ? "Ligado" : "Desligado"}
-                </label>
-                {admin ? (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    onClick={() => setApagar(f)}
-                    aria-label={`Excluir ${f.nome}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </main>
+          ) : null}
+        </div>
+      ) : (
+        <ul className="divide-y rounded-2xl border bg-card">
+          {fluxos.map((f) => (
+            <li key={f.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <Link to="/atendimento/fluxos/$id" params={{ id: f.id }} className="min-w-0 flex-1">
+                <p className="truncate font-medium hover:underline">{f.nome}</p>
+                <p className="text-xs text-muted-foreground">
+                  {f.publicadoEm
+                    ? `Publicado em ${new Date(f.publicadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`
+                    : "Ainda não publicado"}
+                  {f.publicadoEm && f.pendente ? " · tem mudanças não publicadas" : ""}
+                </p>
+              </Link>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch
+                  checked={f.ativo}
+                  disabled={!admin || !f.publicadoEm || liga.isPending}
+                  onCheckedChange={(ativo) => liga.mutate({ id: f.id, ativo })}
+                  aria-label={f.ativo ? "Desligar fluxo" : "Ligar fluxo"}
+                />
+                {f.ativo ? "Ligado" : "Desligado"}
+              </label>
+              {admin ? (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setApagar(f)}
+                  aria-label={`Excluir ${f.nome}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <AlertDialog open={!!apagar} onOpenChange={(v) => !v && setApagar(null)}>
         <AlertDialogContent>
@@ -198,6 +191,6 @@ function Fluxos() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </AtdShell>
   );
 }
