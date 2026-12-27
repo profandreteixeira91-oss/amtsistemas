@@ -399,8 +399,13 @@ function BotaoGerar({
         ) : (
           <Smartphone className="mr-2 h-4 w-4" />
         )}
-        {texto}
+        {gerando ? "Preparando…" : texto}
       </Button>
+      {gerando ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          Preparando a conexão com o WhatsApp. Na primeira vez leva uns 10 segundos.
+        </p>
+      ) : null}
     </div>
   );
 }
