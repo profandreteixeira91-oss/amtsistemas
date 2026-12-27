@@ -13,6 +13,7 @@ import {
   proximoVencimento,
   referenciaFatura,
   somarMeses,
+  tabelaParaAssinar,
 } from "./cobranca.ts";
 import { acessoDaAssinatura } from "./assinatura.ts";
 
@@ -165,4 +166,17 @@ test("acesso: em dia avisa nos 3 últimos dias", () => {
   const perto = acessoDaAssinatura({ ...base, periodo_fim: em(2) }, agora);
   assert.equal(perto.situacao, "em_dia");
   assert.match(perto.aviso ?? "", /vence em 2 dias/);
+});
+
+test("tabelaParaAssinar: a de teste só vale para a empresa marcada; quem assinou mantém a sua", () => {
+  assert.equal(tabelaParaAssinar({ assinada_em: null, tabela_preco: "2026-12" }), TABELA_ATUAL);
+  assert.equal(tabelaParaAssinar({ assinada_em: null, tabela_preco: "teste" }), "teste");
+  assert.equal(
+    tabelaParaAssinar({ assinada_em: "2026-12-20T00:00:00Z", tabela_preco: "2026-11" }),
+    "2026-11",
+  );
+  assert.equal(precoDoPlano("teste", "essencial", "mensal"), 200);
+  assert.equal(precoDoPlano("teste", "essencial", "anual"), 2000);
+  // A página pública lê a tabela atual: o preço de teste nunca aparece lá.
+  assert.equal(precoDoPlano(TABELA_ATUAL, "essencial", "mensal"), 9700);
 });

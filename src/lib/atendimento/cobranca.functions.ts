@@ -9,10 +9,10 @@ import {
   DIAS_AVISO_FATURA,
   MESES_PAGOS_NO_ANUAL,
   PLANOS_ATD,
-  TABELA_ATUAL,
   hojeBrasilia,
   precoDoPlano,
   proximoVencimento,
+  tabelaParaAssinar,
   type CicloAtd,
   type PlanoAtd,
   type StatusPagamento,
@@ -100,12 +100,14 @@ export const atdObterAssinatura = createServerFn({ method: "GET" })
     const plano = a.plano as PlanoAtd;
     const ciclo = a.ciclo as CicloAtd;
     const venc = proximoVencimento({ ...a, status }, agora);
+    // Preços que a empresa paga se assinar ou trocar agora (a tabela dela; a atual para quem ainda não assinou).
+    const tabela = tabelaParaAssinar(a);
     const precos = Object.fromEntries(
       PLANOS_ATD.map((p) => [
         p.id,
         {
-          mensal: precoDoPlano(TABELA_ATUAL, p.id, "mensal"),
-          anual: precoDoPlano(TABELA_ATUAL, p.id, "anual"),
+          mensal: precoDoPlano(tabela, p.id, "mensal"),
+          anual: precoDoPlano(tabela, p.id, "anual"),
         },
       ]),
     ) as AssinaturaTela["precos"];
@@ -211,7 +213,7 @@ export const atdAssinar = createServerFn({ method: "POST" })
         .single();
       if (e1) return { ok: false, erro: e1.message };
 
-      const tabela = a.assinada_em ? a.tabela_preco : TABELA_ATUAL;
+      const tabela = tabelaParaAssinar(a);
       // Quem volta depois de cancelar: ainda no teste, segue no teste; senão, ativa (o pago até continua valendo).
       const aindaNoTeste = !a.periodo_fim && Date.parse(a.teste_fim) > agora.getTime();
       const { error } = await sb

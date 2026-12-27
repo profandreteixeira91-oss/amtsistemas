@@ -8,8 +8,11 @@ import { DIAS_TOLERANCIA } from "./assinatura.ts";
 export type PlanoAtd = "essencial" | "profissional";
 export type CicloAtd = "mensal" | "anual";
 
-export type TabelaPreco = "2026-12";
+/** "teste": preço simbólico para a AMT testar o pagamento de ponta a ponta; só vale para a empresa marcada à mão no
+ * banco (`atd_assinaturas.tabela_preco = 'teste'`). Nunca é a tabela atual nem aparece na página pública. */
+export type TabelaPreco = "2026-12" | "teste";
 export const TABELA_ATUAL: TabelaPreco = "2026-12";
+export const TABELA_TESTE: TabelaPreco = "teste";
 
 type ItemTabela = { mensalCentavos: number };
 
@@ -21,7 +24,20 @@ const TABELAS: Record<TabelaPreco, Record<PlanoAtd, ItemTabela>> = {
     essencial: { mensalCentavos: 9700 },
     profissional: { mensalCentavos: 14700 },
   },
+  teste: {
+    essencial: { mensalCentavos: 200 },
+    profissional: { mensalCentavos: 300 },
+  },
 };
+
+/**
+ * Tabela em que a empresa assina: quem já assinou mantém a sua; empresa marcada para teste fica na de teste; quem
+ * assina pela primeira vez (ou de novo, depois de cancelar) entra na tabela atual.
+ */
+export function tabelaParaAssinar(a: { assinada_em: string | null; tabela_preco: string }): string {
+  if (a.assinada_em || a.tabela_preco === TABELA_TESTE) return a.tabela_preco;
+  return TABELA_ATUAL;
+}
 
 export type InfoPlano = {
   id: PlanoAtd;
