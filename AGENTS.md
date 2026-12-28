@@ -81,7 +81,8 @@
   `atd_pagamentos` (`amtpag_cobranca_id`), sempre pelo estado que o aviso assinado (`/api/public/atendimento/amtpag`,
   `processarAvisoNucleo`) ou a consulta ao abrir a tela trazem; pagou, libera até o vencimento seguinte no dia da
   assinatura (`periodoAteNoDia`). O núcleo não aceita vencimento passado: quem paga atrasado vence hoje lá, mas o período
-  conta do vencimento real (`primeiroVencimentoNucleo`). Boleto só a partir de R$ 5,00 (`metodosDoAssist`). Sem
+  conta do vencimento real (`primeiroVencimentoNucleo`). Só Pix Automático e cartão (`METODOS_DO_ASSIST`; decisão de
+  28/12/2026, vale para toda assinatura dos sistemas AMT). Sem
   fidelidade. Preços só em `cobranca.ts` (`precoDoPlano`, por `tabela_preco`; preço novo = tabela nova, as antigas ficam e
   cada assinatura guarda a sua; quem troca de plano mantém a tabela, quem volta depois de cancelar entra na atual); anual
   = 10 mensalidades. Plano só é vendido com `disponivel: true` (o Profissional espera o Instagram existir). Vencimento em

@@ -24,7 +24,7 @@ import {
   faturaDaReferencia,
   hojeBrasilia,
   lerMetadadosNucleo,
-  metodosDoAssist,
+  METODOS_DO_ASSIST,
   nomeDoPlano,
   periodoAteNoDia,
   primeiroVencimentoNucleo,
@@ -439,7 +439,7 @@ export async function linkDoNucleo(d: DadosAssinaturaNucleo): Promise<string> {
     periodicidade: d.ciclo,
     primeiro_vencimento: primeiro,
     dia_vencimento: dia,
-    metodos: metodosDoAssist(d.valorCentavos),
+    metodos: METODOS_DO_ASSIST,
     retorno_url: `${urlPublica()}/atendimento/assinatura?pagamento=ok`,
     metadados: meta,
   };

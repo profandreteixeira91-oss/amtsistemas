@@ -1,7 +1,7 @@
 // AMT Assist — mensalidade (funções puras). Preço por tabela: a assinatura guarda a tabela em que entrou
 // (`atd_assinaturas.tabela_preco`), e preço novo vale só para assinatura nova. Todo valor cobrado sai de `precoDoPlano`.
-// Cobrança pelo Mercado Pago (decisão do dono, 26/12/2026): uma fatura por período (`atd_pagamentos`), paga no checkout
-// (PIX, cartão ou boleto). Cada fatura paga libera de seu vencimento até o mesmo dia do mês seguinte (ou do ano
+// Cobrança pela AMT Pagamentos (núcleo próprio na Efí), só por Pix Automático e cartão de crédito (decisão do dono,
+// 28/12/2026): uma fatura por período (`atd_pagamentos`). Cada fatura paga libera de seu vencimento até o mesmo dia do mês seguinte (ou do ano
 // seguinte, no anual), fim do dia em Brasília. A AMT nunca soma período à mão sem um pagamento.
 import { DIAS_TOLERANCIA } from "./assinatura.ts";
 
@@ -260,16 +260,10 @@ export function formatarReais(centavos: number): string {
 // A assinatura vive no núcleo, que cria a cobrança de cada ciclo; o Assist espelha cada cobrança em `atd_pagamentos`
 // (amtpag_cobranca_id) pelo estado que o aviso ou a consulta trazem. Pagou, libera até o vencimento seguinte.
 
-/** O boleto da Efí exige pelo menos R$ 5,00 (a tabela "teste" fica sem boleto). */
-export const BOLETO_MINIMO_CENTAVOS = 500;
-
 export type MetodoNucleo = "pix_automatico" | "cartao" | "pix" | "boleto";
 
-export function metodosDoAssist(valorCentavos: number): MetodoNucleo[] {
-  return valorCentavos >= BOLETO_MINIMO_CENTAVOS
-    ? ["pix_automatico", "cartao", "pix", "boleto"]
-    : ["pix_automatico", "cartao", "pix"];
-}
+/** Assinatura só por Pix Automático e cartão (o núcleo recusa Pix comum e boleto em assinatura). */
+export const METODOS_DO_ASSIST: MetodoNucleo[] = ["pix_automatico", "cartao"];
 
 /** Vencimento no dia `dia` do mês (o último dia quando ele não existe). */
 function noDia(ano: number, mes: number, dia: number): string {

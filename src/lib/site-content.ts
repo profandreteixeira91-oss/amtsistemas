@@ -430,7 +430,7 @@ export const ATENDE_FAQ: Faq[] = [
   },
   {
     q: "Quanto custa e como pago?",
-    a: "O teste é grátis por 14 dias, sem cartão. Depois, o plano Essencial custa R$ 97 por mês ou R$ 970 por ano, pago por Pix Automático (sai sozinho todo mês), cartão, PIX ou boleto. Não há fidelidade: cancelando, o robô responde até o fim do período pago.",
+    a: "O teste é grátis por 14 dias, sem cartão. Depois, o plano Essencial custa R$ 97 por mês ou R$ 970 por ano, pago por Pix Automático (sai sozinho todo mês) ou cartão de crédito. Não há fidelidade: cancelando, o robô responde até o fim do período pago.",
   },
   {
     q: "Funciona no Instagram?",

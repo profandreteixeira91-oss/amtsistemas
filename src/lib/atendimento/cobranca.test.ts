@@ -8,7 +8,7 @@ import {
   faturaDaReferencia,
   hojeBrasilia,
   lerMetadadosNucleo,
-  metodosDoAssist,
+  METODOS_DO_ASSIST,
   nomeDaForma,
   periodoAte,
   periodoAteNoDia,
@@ -187,9 +187,8 @@ test("tabelaParaAssinar: a de teste só vale para a empresa marcada; quem assino
   assert.equal(precoDoPlano(TABELA_ATUAL, "essencial", "mensal"), 9700);
 });
 
-test("núcleo: boleto só a partir de R$ 5,00 (tabela teste fica sem boleto)", () => {
-  assert.deepEqual(metodosDoAssist(9700), ["pix_automatico", "cartao", "pix", "boleto"]);
-  assert.deepEqual(metodosDoAssist(200), ["pix_automatico", "cartao", "pix"]);
+test("núcleo: assinatura só por Pix Automático e cartão", () => {
+  assert.deepEqual(METODOS_DO_ASSIST, ["pix_automatico", "cartao"]);
 });
 
 test("núcleo: período pago vai até o vencimento seguinte no dia da assinatura (31 volta a ser 31)", () => {

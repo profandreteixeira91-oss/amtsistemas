@@ -1,6 +1,6 @@
 // AMT Assist — tela da assinatura (/atendimento/assinatura). Toda a equipe vê; só o admin assina, paga e cancela.
-// "Assinar" escolhe plano e ciclo e abre o checkout da AMT Pagamentos (/atendimento/pagar): Pix Automático, cartão, PIX
-// ou boleto; a assinatura fica no núcleo, que cobra cada ciclo (`linkDoNucleo`). Valor sempre de `precoDoPlano`.
+// "Assinar" escolhe plano e ciclo e abre o checkout da AMT Pagamentos (/atendimento/pagar): Pix Automático ou cartão
+// de crédito; a assinatura fica no núcleo, que cobra cada ciclo (`linkDoNucleo`). Valor sempre de `precoDoPlano`.
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";

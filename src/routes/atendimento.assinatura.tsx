@@ -110,7 +110,7 @@ function Assinatura() {
     <AtdShell>
       <CabecalhoPagina
         titulo="Assinatura"
-        descricao="Mensalidade sem fidelidade. Pague por Pix Automático (sai sozinho todo mês), cartão, PIX ou boleto."
+        descricao="Mensalidade sem fidelidade. Pague por Pix Automático (sai sozinho todo mês) ou cartão de crédito."
       />
 
       {dados.isLoading ? (
@@ -124,8 +124,8 @@ function Assinatura() {
           {pagamento ? (
             <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm">
               {pagamento === "ok"
-                ? "Pronto. O pagamento aparece aqui assim que o banco confirmar (no PIX e no cartão, em poucos segundos). No Pix Automático e no cartão salvo, as próximas mensalidades saem sozinhas."
-                : "Pagamento em processamento. O boleto leva até 3 dias úteis para compensar; o robô continua respondendo na tolerância."}
+                ? "Pronto. O pagamento aparece aqui assim que o banco confirmar, em poucos segundos. As próximas mensalidades saem sozinhas, no Pix Automático ou no cartão salvo."
+                : "Pagamento em processamento. Assim que o banco confirmar, ele aparece aqui; o robô continua respondendo na tolerância."}
             </div>
           ) : null}
           <section className="space-y-3 rounded-2xl border bg-card p-5">
