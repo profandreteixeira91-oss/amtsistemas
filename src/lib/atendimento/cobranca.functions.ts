@@ -1,6 +1,6 @@
 // AMT Assist — tela da assinatura (/atendimento/assinatura). Toda a equipe vê; só o admin assina, paga e cancela.
-// Mercado Pago: "Assinar" só escolhe plano e ciclo; cada período é uma fatura paga no checkout do Mercado Pago (PIX,
-// cartão ou boleto), gerada no clique em "Pagar" (`linkDaFatura`). Valor sempre de `precoDoPlano`.
+// "Assinar" escolhe plano e ciclo e abre o checkout da AMT Pagamentos (/atendimento/pagar): Pix Automático, cartão, PIX
+// ou boleto; a assinatura fica no núcleo, que cobra cada ciclo (`linkDoNucleo`). Valor sempre de `precoDoPlano`.
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
@@ -59,11 +59,13 @@ async function adminSb() {
 }
 
 function mensagemErro(e: unknown): string {
-  if (e instanceof Error && e.name === "ErroMercadoPago") {
+  if (e instanceof Error && e.name === "ErroAmtPagamentos") {
     const st = (e as Error & { status?: number }).status ?? 0;
-    return st >= 500 ? e.message : `O Mercado Pago recusou: ${e.message}`;
+    return st >= 500
+      ? "O serviço de pagamentos não respondeu agora. Tente de novo em instantes."
+      : `O pagamento foi recusado: ${e.message}`;
   }
-  return e instanceof Error ? e.message : "Não foi possível falar com o Mercado Pago.";
+  return e instanceof Error ? e.message : "Não foi possível falar com o serviço de pagamentos.";
 }
 
 export const atdObterAssinatura = createServerFn({ method: "GET" })
@@ -72,11 +74,11 @@ export const atdObterAssinatura = createServerFn({ method: "GET" })
     const emp = await minhaEmpresa(context);
     const srv = await servidor();
     const cobrancaPronta = srv.cobrancaConfigurada();
-    // Confere no Mercado Pago antes de mostrar (cobre um aviso perdido). Falhou, mostra o que está gravado.
-    if (cobrancaPronta)
-      await srv.sincronizarEmpresa(emp.empresaId).catch((e) => {
-        console.error("[atendimento] sincronizar assinatura", e instanceof Error ? e.message : e);
-      });
+    // Confere no núcleo (e no Mercado Pago, faturas antigas) antes de mostrar: cobre um aviso perdido. Falhou, mostra o
+    // que está gravado.
+    await srv.sincronizarEmpresa(emp.empresaId).catch((e) => {
+      console.error("[atendimento] sincronizar assinatura", e instanceof Error ? e.message : e);
+    });
 
     const [{ data: a, error }, { data: pags }] = await Promise.all([
       context.supabase
@@ -170,7 +172,7 @@ async function linkDoProximo(empresaId: string, userId: string): Promise<string>
   const plano = a.plano as PlanoAtd;
   const ciclo = a.ciclo as CicloAtd;
   const srv = await servidor();
-  return srv.linkDaFatura({
+  return srv.linkDoNucleo({
     empresaId,
     plano,
     ciclo,
@@ -279,6 +281,7 @@ export const atdCancelarAssinatura = createServerFn({ method: "POST" })
       .single();
     if (!a?.assinada_em) return { ok: false, erro: "Não há assinatura para cancelar." };
     try {
+      await srv.cancelarNoNucleo(emp.empresaId);
       await srv.cancelarFaturasAbertas(sb, emp.empresaId);
     } catch (e) {
       return { ok: false, erro: mensagemErro(e) };

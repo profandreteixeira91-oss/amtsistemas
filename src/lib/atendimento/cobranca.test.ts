@@ -7,11 +7,17 @@ import {
   faturaAposPagamentoMp,
   faturaDaReferencia,
   hojeBrasilia,
+  lerMetadadosNucleo,
+  metodosDoAssist,
   nomeDaForma,
   periodoAte,
+  periodoAteNoDia,
   precoDoPlano,
+  primeiroVencimentoNucleo,
   proximoVencimento,
+  refAssinaturaNucleo,
   referenciaFatura,
+  statusDaCobrancaNucleo,
   somarMeses,
   tabelaParaAssinar,
 } from "./cobranca.ts";
@@ -179,4 +185,60 @@ test("tabelaParaAssinar: a de teste só vale para a empresa marcada; quem assino
   assert.equal(precoDoPlano("teste", "essencial", "anual"), 2000);
   // A página pública lê a tabela atual: o preço de teste nunca aparece lá.
   assert.equal(precoDoPlano(TABELA_ATUAL, "essencial", "mensal"), 9700);
+});
+
+test("núcleo: boleto só a partir de R$ 5,00 (tabela teste fica sem boleto)", () => {
+  assert.deepEqual(metodosDoAssist(9700), ["pix_automatico", "cartao", "pix", "boleto"]);
+  assert.deepEqual(metodosDoAssist(200), ["pix_automatico", "cartao", "pix"]);
+});
+
+test("núcleo: período pago vai até o vencimento seguinte no dia da assinatura (31 volta a ser 31)", () => {
+  assert.equal(periodoAteNoDia("2027-01-31", "mensal", 31), "2027-03-01T02:59:59.000Z"); // 28/02 23:59:59 Brasília
+  assert.equal(periodoAteNoDia("2027-02-28", "mensal", 31), "2027-04-01T02:59:59.000Z"); // 31/03
+  assert.equal(periodoAteNoDia("2027-01-10", "anual", 10), "2028-01-11T02:59:59.000Z");
+});
+
+test("núcleo: pagar atrasado vence hoje no núcleo, mas o dia e o período seguem o vencimento real", () => {
+  assert.deepEqual(primeiroVencimentoNucleo("2026-12-26", "2026-12-28"), {
+    primeiro: "2026-12-28",
+    dia: 26,
+  });
+  assert.deepEqual(primeiroVencimentoNucleo("2027-01-11", "2026-12-28"), {
+    primeiro: "2027-01-11",
+    dia: 11,
+  });
+});
+
+test("núcleo: referência igual para o mesmo pedido, outra com plano, valor ou tentativa diferente", () => {
+  const e = "3f2c1a9e-0000-4000-8000-000000000001";
+  const d = {
+    plano: "essencial" as const,
+    ciclo: "mensal" as const,
+    valorCentavos: 9700,
+    vencimento: "2027-01-11",
+  };
+  assert.equal(refAssinaturaNucleo(e, d), refAssinaturaNucleo(e, { ...d }));
+  assert.notEqual(refAssinaturaNucleo(e, d), refAssinaturaNucleo(e, { ...d, ciclo: "anual" }));
+  assert.notEqual(refAssinaturaNucleo(e, d), refAssinaturaNucleo(e, d, "x1"));
+  assert.ok(refAssinaturaNucleo(e, { ...d, valorCentavos: 100_000_000 }, "zzzzzzzz").length <= 100);
+});
+
+test("núcleo: estado da cobrança vira o da fatura; metadados de outro sistema são ignorados", () => {
+  assert.equal(statusDaCobrancaNucleo("paga"), "pago");
+  assert.equal(statusDaCobrancaNucleo("vencida"), "pendente");
+  assert.equal(statusDaCobrancaNucleo("pendente"), "pendente");
+  assert.equal(statusDaCobrancaNucleo("cancelada"), "cancelado");
+  assert.equal(statusDaCobrancaNucleo("estornada"), "estornado");
+  const ok = {
+    empresa_id: "3F2C1A9E-0000-4000-8000-000000000001",
+    plano: "essencial",
+    ciclo: "anual",
+    dia: 11,
+  };
+  assert.deepEqual(lerMetadadosNucleo(ok), { ...ok, empresa_id: ok.empresa_id.toLowerCase() });
+  assert.equal(lerMetadadosNucleo({ ...ok, plano: "rede" }), null);
+  assert.equal(lerMetadadosNucleo({ ...ok, dia: 32 }), null);
+  assert.equal(lerMetadadosNucleo({ pedido: "1234" }), null);
+  assert.equal(lerMetadadosNucleo(null), null);
+  assert.equal(nomeDaForma("pix_automatico"), "Pix Automático");
 });

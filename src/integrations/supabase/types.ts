@@ -578,6 +578,7 @@ export type Database = {
       }
       atd_assinaturas: {
         Row: {
+          amtpag_assinatura_id: string | null
           assinada_em: string | null
           cancelada_em: string | null
           ciclo: string
@@ -597,6 +598,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          amtpag_assinatura_id?: string | null
           assinada_em?: string | null
           cancelada_em?: string | null
           ciclo?: string
@@ -615,6 +617,7 @@ export type Database = {
           valor_centavos?: number | null
         }
         Update: {
+          amtpag_assinatura_id?: string | null
           assinada_em?: string | null
           cancelada_em?: string | null
           ciclo?: string
@@ -996,6 +999,7 @@ export type Database = {
       }
       atd_pagamentos: {
         Row: {
+          amtpag_cobranca_id: string | null
           ciclo: string
           created_at: string
           empresa_id: string
@@ -1015,6 +1019,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          amtpag_cobranca_id?: string | null
           ciclo: string
           created_at?: string
           empresa_id: string
@@ -1033,6 +1038,7 @@ export type Database = {
           vencimento: string
         }
         Update: {
+          amtpag_cobranca_id?: string | null
           ciclo?: string
           created_at?: string
           empresa_id?: string

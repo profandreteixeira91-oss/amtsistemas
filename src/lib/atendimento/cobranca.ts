@@ -211,11 +211,14 @@ export function faturaAposPagamentoMp(f: FaturaAtd, mp: PagamentoMp): MudancaFat
   return null;
 }
 
-/** Nome da forma de pagamento do Mercado Pago para a tela. */
+/** Nome da forma de pagamento (Mercado Pago ou AMT Pagamentos) para a tela. */
 export function nomeDaForma(forma: string | null): string | null {
   if (!forma) return null;
   const nomes: Record<string, string> = {
     pix: "PIX",
+    pix_automatico: "Pix Automático",
+    cartao: "Cartão de crédito",
+    boleto: "Boleto",
     bank_transfer: "PIX",
     credit_card: "Cartão de crédito",
     debit_card: "Cartão de débito",
@@ -251,4 +254,94 @@ export function aposPagamentos(
 
 export function formatarReais(centavos: number): string {
   return (centavos / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+// ---------- AMT Pagamentos (núcleo próprio na Efí) ----------
+// A assinatura vive no núcleo, que cria a cobrança de cada ciclo; o Assist espelha cada cobrança em `atd_pagamentos`
+// (amtpag_cobranca_id) pelo estado que o aviso ou a consulta trazem. Pagou, libera até o vencimento seguinte.
+
+/** O boleto da Efí exige pelo menos R$ 5,00 (a tabela "teste" fica sem boleto). */
+export const BOLETO_MINIMO_CENTAVOS = 500;
+
+export type MetodoNucleo = "pix_automatico" | "cartao" | "pix" | "boleto";
+
+export function metodosDoAssist(valorCentavos: number): MetodoNucleo[] {
+  return valorCentavos >= BOLETO_MINIMO_CENTAVOS
+    ? ["pix_automatico", "cartao", "pix", "boleto"]
+    : ["pix_automatico", "cartao", "pix"];
+}
+
+/** Vencimento no dia `dia` do mês (o último dia quando ele não existe). */
+function noDia(ano: number, mes: number, dia: number): string {
+  const d = Math.min(dia, diasNoMes(ano, mes));
+  return `${ano}-${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/**
+ * Até quando um ciclo pago libera o robô: o vencimento do ciclo seguinte (no dia da assinatura, como o núcleo calcula:
+ * dia 31 volta a ser 31 depois de fevereiro), fim do dia em Brasília.
+ */
+export function periodoAteNoDia(vencimento: string, ciclo: CicloAtd, dia: number): string {
+  const [a, m] = vencimento.split("-").map(Number);
+  const total = a * 12 + (m - 1) + (ciclo === "anual" ? 12 : 1);
+  const seguinte = noDia(Math.floor(total / 12), (total % 12) + 1, dia);
+  return new Date(`${seguinte}T23:59:59-03:00`).toISOString();
+}
+
+/**
+ * Primeiro vencimento no núcleo, que não aceita data passada: quem paga atrasado (ainda na tolerância) vence hoje, mas o
+ * período continua contado do vencimento de verdade (pagar atrasado não ganha dias).
+ */
+export function primeiroVencimentoNucleo(
+  vencimento: string,
+  hoje: string,
+): { primeiro: string; dia: number } {
+  return { primeiro: vencimento < hoje ? hoje : vencimento, dia: Number(vencimento.slice(8, 10)) };
+}
+
+/**
+ * `ref_externa` da assinatura no núcleo: igual para o mesmo pedido (dois cliques reaproveitam a mesma assinatura);
+ * plano, ciclo, valor ou vencimento diferente é outra. `tentativa` entra quando a anterior foi cancelada.
+ */
+export function refAssinaturaNucleo(
+  empresaId: string,
+  d: { plano: PlanoAtd; ciclo: CicloAtd; valorCentavos: number; vencimento: string },
+  tentativa?: string,
+): string {
+  const base = `atd:${empresaId}:${d.plano}-${d.ciclo}-${d.valorCentavos}-${d.vencimento}`;
+  return tentativa ? `${base}:${tentativa}` : base;
+}
+
+export type StatusCobrancaNucleo = "pendente" | "vencida" | "paga" | "cancelada" | "estornada";
+
+/** Situação da fatura pelo estado da cobrança no núcleo (vencida ainda aceita pagamento: fica em aberto). */
+export function statusDaCobrancaNucleo(s: StatusCobrancaNucleo): StatusPagamento {
+  if (s === "paga") return "pago";
+  if (s === "cancelada") return "cancelado";
+  if (s === "estornada") return "estornado";
+  return "pendente";
+}
+
+/** Metadados que o Assist grava na assinatura do núcleo (o núcleo copia para a cobrança de cada ciclo). */
+export type MetadadosNucleo = { empresa_id: string; plano: PlanoAtd; ciclo: CicloAtd; dia: number };
+
+const UUID_EMPRESA = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Lê os metadados de uma cobrança do núcleo; null se não é do AMT Assist. */
+export function lerMetadadosNucleo(m: unknown): MetadadosNucleo | null {
+  const o = (m ?? {}) as Record<string, unknown>;
+  const empresa = typeof o.empresa_id === "string" ? o.empresa_id : "";
+  const plano = o.plano === "essencial" || o.plano === "profissional" ? o.plano : null;
+  const ciclo = o.ciclo === "mensal" || o.ciclo === "anual" ? o.ciclo : null;
+  const dia = Number(o.dia);
+  if (
+    !UUID_EMPRESA.test(empresa) ||
+    !plano ||
+    !ciclo ||
+    !Number.isInteger(dia) ||
+    dia < 1 ||
+    dia > 31
+  )
+    return null;
+  return { empresa_id: empresa.toLowerCase(), plano, ciclo, dia };
 }

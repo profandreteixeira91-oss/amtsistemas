@@ -67,6 +67,7 @@ import { Route as CrmAutomacoesRouteImport } from './routes/crm.automacoes'
 import { Route as CrmAssinaturasRouteImport } from './routes/crm.assinaturas'
 import { Route as CrmAlertasRouteImport } from './routes/crm.alertas'
 import { Route as CrmAgendaRouteImport } from './routes/crm.agenda'
+import { Route as AtendimentoPagarRouteImport } from './routes/atendimento.pagar'
 import { Route as AtendimentoNovaSenhaRouteImport } from './routes/atendimento.nova-senha'
 import { Route as AtendimentoHorarioRouteImport } from './routes/atendimento.horario'
 import { Route as AtendimentoEntrarRouteImport } from './routes/atendimento.entrar'
@@ -117,6 +118,7 @@ import { Route as ApiPublicHooksCrmAlertasTickRouteImport } from './routes/api.p
 import { Route as ApiPublicHooksAsaasTickRouteImport } from './routes/api.public.hooks.asaas-tick'
 import { Route as ApiPublicHooksAsaasRouteImport } from './routes/api.public.hooks.asaas'
 import { Route as ApiPublicAtendimentoMercadopagoRouteImport } from './routes/api.public.atendimento.mercadopago'
+import { Route as ApiPublicAtendimentoAmtpagRouteImport } from './routes/api.public.atendimento.amtpag'
 import { Route as ApiPublicAtendimentoWhatsappCanalRouteImport } from './routes/api.public.atendimento.whatsapp.$canal'
 
 const TermosRoute = TermosRouteImport.update({
@@ -412,6 +414,11 @@ const CrmAgendaRoute = CrmAgendaRouteImport.update({
   path: '/agenda',
   getParentRoute: () => CrmRoute,
 } as any)
+const AtendimentoPagarRoute = AtendimentoPagarRouteImport.update({
+  id: '/pagar',
+  path: '/pagar',
+  getParentRoute: () => AtendimentoRoute,
+} as any)
 const AtendimentoNovaSenhaRoute = AtendimentoNovaSenhaRouteImport.update({
   id: '/nova-senha',
   path: '/nova-senha',
@@ -671,6 +678,12 @@ const ApiPublicAtendimentoMercadopagoRoute =
     path: '/api/public/atendimento/mercadopago',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicAtendimentoAmtpagRoute =
+  ApiPublicAtendimentoAmtpagRouteImport.update({
+    id: '/api/public/atendimento/amtpag',
+    path: '/api/public/atendimento/amtpag',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicAtendimentoWhatsappCanalRoute =
   ApiPublicAtendimentoWhatsappCanalRouteImport.update({
     id: '/api/public/atendimento/whatsapp/$canal',
@@ -715,6 +728,7 @@ export interface FileRoutesByFullPath {
   '/atendimento/entrar': typeof AtendimentoEntrarRoute
   '/atendimento/horario': typeof AtendimentoHorarioRoute
   '/atendimento/nova-senha': typeof AtendimentoNovaSenhaRoute
+  '/atendimento/pagar': typeof AtendimentoPagarRoute
   '/crm/agenda': typeof CrmAgendaRoute
   '/crm/alertas': typeof CrmAlertasRoute
   '/crm/assinaturas': typeof CrmAssinaturasRoute
@@ -775,6 +789,7 @@ export interface FileRoutesByFullPath {
   '/crm/leads/$id': typeof CrmLeadsIdRoute
   '/admin/': typeof AdminPainelIndexRoute
   '/atendimento/fluxos/': typeof AtendimentoFluxosIndexRoute
+  '/api/public/atendimento/amtpag': typeof ApiPublicAtendimentoAmtpagRoute
   '/api/public/atendimento/mercadopago': typeof ApiPublicAtendimentoMercadopagoRoute
   '/api/public/hooks/asaas': typeof ApiPublicHooksAsaasRoute
   '/api/public/hooks/asaas-tick': typeof ApiPublicHooksAsaasTickRoute
@@ -822,6 +837,7 @@ export interface FileRoutesByTo {
   '/atendimento/entrar': typeof AtendimentoEntrarRoute
   '/atendimento/horario': typeof AtendimentoHorarioRoute
   '/atendimento/nova-senha': typeof AtendimentoNovaSenhaRoute
+  '/atendimento/pagar': typeof AtendimentoPagarRoute
   '/crm/agenda': typeof CrmAgendaRoute
   '/crm/alertas': typeof CrmAlertasRoute
   '/crm/assinaturas': typeof CrmAssinaturasRoute
@@ -882,6 +898,7 @@ export interface FileRoutesByTo {
   '/crm/leads/$id': typeof CrmLeadsIdRoute
   '/admin': typeof AdminPainelIndexRoute
   '/atendimento/fluxos': typeof AtendimentoFluxosIndexRoute
+  '/api/public/atendimento/amtpag': typeof ApiPublicAtendimentoAmtpagRoute
   '/api/public/atendimento/mercadopago': typeof ApiPublicAtendimentoMercadopagoRoute
   '/api/public/hooks/asaas': typeof ApiPublicHooksAsaasRoute
   '/api/public/hooks/asaas-tick': typeof ApiPublicHooksAsaasTickRoute
@@ -934,6 +951,7 @@ export interface FileRoutesById {
   '/atendimento/entrar': typeof AtendimentoEntrarRoute
   '/atendimento/horario': typeof AtendimentoHorarioRoute
   '/atendimento/nova-senha': typeof AtendimentoNovaSenhaRoute
+  '/atendimento/pagar': typeof AtendimentoPagarRoute
   '/crm/agenda': typeof CrmAgendaRoute
   '/crm/alertas': typeof CrmAlertasRoute
   '/crm/assinaturas': typeof CrmAssinaturasRoute
@@ -994,6 +1012,7 @@ export interface FileRoutesById {
   '/crm/leads/$id': typeof CrmLeadsIdRoute
   '/admin/_painel/': typeof AdminPainelIndexRoute
   '/atendimento/fluxos/': typeof AtendimentoFluxosIndexRoute
+  '/api/public/atendimento/amtpag': typeof ApiPublicAtendimentoAmtpagRoute
   '/api/public/atendimento/mercadopago': typeof ApiPublicAtendimentoMercadopagoRoute
   '/api/public/hooks/asaas': typeof ApiPublicHooksAsaasRoute
   '/api/public/hooks/asaas-tick': typeof ApiPublicHooksAsaasTickRoute
@@ -1047,6 +1066,7 @@ export interface FileRouteTypes {
     | '/atendimento/entrar'
     | '/atendimento/horario'
     | '/atendimento/nova-senha'
+    | '/atendimento/pagar'
     | '/crm/agenda'
     | '/crm/alertas'
     | '/crm/assinaturas'
@@ -1107,6 +1127,7 @@ export interface FileRouteTypes {
     | '/crm/leads/$id'
     | '/admin/'
     | '/atendimento/fluxos/'
+    | '/api/public/atendimento/amtpag'
     | '/api/public/atendimento/mercadopago'
     | '/api/public/hooks/asaas'
     | '/api/public/hooks/asaas-tick'
@@ -1154,6 +1175,7 @@ export interface FileRouteTypes {
     | '/atendimento/entrar'
     | '/atendimento/horario'
     | '/atendimento/nova-senha'
+    | '/atendimento/pagar'
     | '/crm/agenda'
     | '/crm/alertas'
     | '/crm/assinaturas'
@@ -1214,6 +1236,7 @@ export interface FileRouteTypes {
     | '/crm/leads/$id'
     | '/admin'
     | '/atendimento/fluxos'
+    | '/api/public/atendimento/amtpag'
     | '/api/public/atendimento/mercadopago'
     | '/api/public/hooks/asaas'
     | '/api/public/hooks/asaas-tick'
@@ -1265,6 +1288,7 @@ export interface FileRouteTypes {
     | '/atendimento/entrar'
     | '/atendimento/horario'
     | '/atendimento/nova-senha'
+    | '/atendimento/pagar'
     | '/crm/agenda'
     | '/crm/alertas'
     | '/crm/assinaturas'
@@ -1325,6 +1349,7 @@ export interface FileRouteTypes {
     | '/crm/leads/$id'
     | '/admin/_painel/'
     | '/atendimento/fluxos/'
+    | '/api/public/atendimento/amtpag'
     | '/api/public/atendimento/mercadopago'
     | '/api/public/hooks/asaas'
     | '/api/public/hooks/asaas-tick'
@@ -1372,6 +1397,7 @@ export interface RootRouteChildren {
   OptioneIndexRoute: typeof OptioneIndexRoute
   VivaRotaDosMilagresIndexRoute: typeof VivaRotaDosMilagresIndexRoute
   ApiPublicVisitaRoute: typeof ApiPublicVisitaRoute
+  ApiPublicAtendimentoAmtpagRoute: typeof ApiPublicAtendimentoAmtpagRoute
   ApiPublicAtendimentoMercadopagoRoute: typeof ApiPublicAtendimentoMercadopagoRoute
   ApiPublicHooksAsaasRoute: typeof ApiPublicHooksAsaasRoute
   ApiPublicHooksAsaasTickRoute: typeof ApiPublicHooksAsaasTickRoute
@@ -1795,6 +1821,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CrmAgendaRouteImport
       parentRoute: typeof CrmRoute
     }
+    '/atendimento/pagar': {
+      id: '/atendimento/pagar'
+      path: '/pagar'
+      fullPath: '/atendimento/pagar'
+      preLoaderRoute: typeof AtendimentoPagarRouteImport
+      parentRoute: typeof AtendimentoRoute
+    }
     '/atendimento/nova-senha': {
       id: '/atendimento/nova-senha'
       path: '/nova-senha'
@@ -2145,6 +2178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicAtendimentoMercadopagoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/atendimento/amtpag': {
+      id: '/api/public/atendimento/amtpag'
+      path: '/api/public/atendimento/amtpag'
+      fullPath: '/api/public/atendimento/amtpag'
+      preLoaderRoute: typeof ApiPublicAtendimentoAmtpagRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/atendimento/whatsapp/$canal': {
       id: '/api/public/atendimento/whatsapp/$canal'
       path: '/api/public/atendimento/whatsapp/$canal'
@@ -2191,6 +2231,7 @@ interface AtendimentoRouteChildren {
   AtendimentoEntrarRoute: typeof AtendimentoEntrarRoute
   AtendimentoHorarioRoute: typeof AtendimentoHorarioRoute
   AtendimentoNovaSenhaRoute: typeof AtendimentoNovaSenhaRoute
+  AtendimentoPagarRoute: typeof AtendimentoPagarRoute
   AtendimentoIndexRoute: typeof AtendimentoIndexRoute
   AtendimentoFluxosIdRoute: typeof AtendimentoFluxosIdRoute
   AtendimentoFluxosNovoRoute: typeof AtendimentoFluxosNovoRoute
@@ -2205,6 +2246,7 @@ const AtendimentoRouteChildren: AtendimentoRouteChildren = {
   AtendimentoEntrarRoute: AtendimentoEntrarRoute,
   AtendimentoHorarioRoute: AtendimentoHorarioRoute,
   AtendimentoNovaSenhaRoute: AtendimentoNovaSenhaRoute,
+  AtendimentoPagarRoute: AtendimentoPagarRoute,
   AtendimentoIndexRoute: AtendimentoIndexRoute,
   AtendimentoFluxosIdRoute: AtendimentoFluxosIdRoute,
   AtendimentoFluxosNovoRoute: AtendimentoFluxosNovoRoute,
@@ -2365,6 +2407,7 @@ const rootRouteChildren: RootRouteChildren = {
   OptioneIndexRoute: OptioneIndexRoute,
   VivaRotaDosMilagresIndexRoute: VivaRotaDosMilagresIndexRoute,
   ApiPublicVisitaRoute: ApiPublicVisitaRoute,
+  ApiPublicAtendimentoAmtpagRoute: ApiPublicAtendimentoAmtpagRoute,
   ApiPublicAtendimentoMercadopagoRoute: ApiPublicAtendimentoMercadopagoRoute,
   ApiPublicHooksAsaasRoute: ApiPublicHooksAsaasRoute,
   ApiPublicHooksAsaasTickRoute: ApiPublicHooksAsaasTickRoute,

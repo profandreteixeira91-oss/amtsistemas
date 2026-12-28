@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronLeft, ExternalLink, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { Check, ChevronLeft, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,7 @@ import {
 } from "@/lib/atendimento/cobranca.functions";
 
 export const Route = createFileRoute("/atendimento/assinatura")({
-  // Volta do checkout do Mercado Pago.
+  // Volta do checkout da AMT Pagamentos (/atendimento/pagar).
   validateSearch: z.object({ pagamento: z.enum(["ok", "pendente"]).optional() }),
   head: () => ({
     meta: [{ title: `Assinatura | ${ATD_NOME}` }, { name: "robots", content: "noindex" }],
@@ -58,24 +58,20 @@ const ROTULO_STATUS: Record<StatusPagamento, { texto: string; cor: string }> = {
   cancelado: { texto: "Cancelado", cor: "text-muted-foreground line-through" },
 };
 
-/** Abre o checkout numa aba já no clique (o navegador barra janela aberta depois de esperar o servidor). */
+/** Vai para o checkout da AMT Pagamentos (/atendimento/pagar, no próprio site). */
 async function abrirCheckout(
   pedir: () => Promise<{ ok: true; link: string | null } | { ok: false; erro: string }>,
 ): Promise<boolean> {
-  const aba = window.open("about:blank", "_blank");
   try {
     const r = await pedir();
     if (!r.ok) {
-      aba?.close();
       toast.error(r.erro);
       return false;
     }
-    if (r.link && aba) aba.location.href = r.link;
-    else if (r.link) window.location.href = r.link;
-    else aba?.close();
+    if (r.link) window.location.href = r.link;
+    else toast.message("Plano salvo. Toque em Pagar para abrir o pagamento.");
     return true;
   } catch (e) {
-    aba?.close();
     toast.error(e instanceof Error ? e.message : "Não foi possível abrir o pagamento.");
     return false;
   }
@@ -104,7 +100,7 @@ function Assinatura() {
     queryKey: ["atd-assinatura"],
     queryFn: () => obter(),
     staleTime: 30_000,
-    // Voltou do checkout: confere de novo por um tempo, até o aviso do Mercado Pago chegar.
+    // Voltou do checkout: confere de novo por um tempo, até o aviso do pagamento chegar.
     refetchInterval: pagamento ? 10_000 : false,
   });
   const a = dados.data;
@@ -114,7 +110,7 @@ function Assinatura() {
     <AtdShell>
       <CabecalhoPagina
         titulo="Assinatura"
-        descricao="Mensalidade sem fidelidade. Você paga por PIX, cartão ou boleto, na página do Mercado Pago."
+        descricao="Mensalidade sem fidelidade. Pague por Pix Automático (sai sozinho todo mês), cartão, PIX ou boleto."
       />
 
       {dados.isLoading ? (
@@ -128,7 +124,7 @@ function Assinatura() {
           {pagamento ? (
             <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm">
               {pagamento === "ok"
-                ? "Pagamento feito. Assim que o Mercado Pago confirmar, ele aparece aqui (no PIX e no cartão, em poucos minutos)."
+                ? "Pronto. O pagamento aparece aqui assim que o banco confirmar (no PIX e no cartão, em poucos segundos). No Pix Automático e no cartão salvo, as próximas mensalidades saem sozinhas."
                 : "Pagamento em processamento. O boleto leva até 3 dias úteis para compensar; o robô continua respondendo na tolerância."}
             </div>
           ) : null}
@@ -232,7 +228,7 @@ function ProximaFatura({ a }: { a: AssinaturaTela }) {
           onClick={() => void abrir()}
         >
           {abrindo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-          {a.hora ? "Pagar" : "Pagar adiantado"} <ExternalLink className="ml-1.5 h-4 w-4" />
+          {a.hora ? "Pagar" : "Pagar adiantado"}
         </Button>
       ) : null}
     </div>

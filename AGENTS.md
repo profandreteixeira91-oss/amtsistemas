@@ -70,21 +70,28 @@
   = com a equipe e última mensagem do cliente (`precisaResposta`). Resposta da equipe é gravada com o id do WhatsApp,
   para o webhook não contar de novo. Etiquetas editadas no contato também vão para o estado do robô (o bloco Condição
   lê de lá). Atualiza por consulta periódica (sem Realtime); mídia recebida do cliente ainda não é baixada.
-- Mensalidade (`/atendimento/assinatura`): Mercado Pago (decisão do dono, 26/12/2026, no lugar do Asaas), sem
-  assinatura recorrente no provedor: "Assinar" só grava plano e ciclo (`assinada_em`), e cada período é uma fatura em
-  `atd_pagamentos`, criada no clique em "Pagar" (`linkDaFatura`), paga no checkout do Mercado Pago (PIX, cartão ou boleto;
-  anual parcela no cartão). Uma fatura em aberto por empresa (índice único); link vale 7 dias. Sem fidelidade. Preços só em
-  `cobranca.ts` (`precoDoPlano`, por `tabela_preco`; preço novo = tabela nova, as antigas ficam e cada assinatura guarda a
-  sua; quem troca de plano mantém a tabela, quem volta depois de cancelar entra na atual); anual = 10 mensalidades. Plano
-  só é vendido com `disponivel: true` (o Profissional espera o Instagram existir). Vencimento em `proximoVencimento`: fim
-  do teste (quem assina no teste não perde dias) ou do período pago, mesmo vencido, dentro da tolerância de 3 dias. O
-  período pago sai só das faturas pagas (`aposPagamentos`: cada uma libera do vencimento até o mesmo dia do mês ou ano
-  seguinte); estorno tira. O pagamento muda a fatura só por `faturaAposPagamentoMp` (aprovado no valor; estorno do mesmo
-  pagamento). Webhook `/api/public/atendimento/mercadopago?t=ATD_MP_WEBHOOK_TOKEN` (o endereço vai em cada fatura) busca
-  o pagamento de novo na API (nunca confia no corpo) e só aceita `external_reference` `atd:<id da fatura>`; a tela também
-  confere as faturas recentes. A conta do Mercado Pago é a mesma do Dojo Manager (decisão do dono, 27/12/2026; o webhook do Dojo ignora `atd:`). Não há lembrete
-  por e-mail: o aviso aparece no painel nos 3 últimos dias. Cancelar cancela a fatura em aberto, vence o link, e o robô
-  responde até o fim do que já foi pago.
+- Mensalidade (`/atendimento/assinatura`): desde 28/12/2026 pela AMT Pagamentos (decisão do dono: núcleo próprio na Efí,
+  `pagamentos.amtsistemas.com.br`, repositório `amt-pagamentos`; cliente genérico em `src/lib/amt-pagamentos.server.ts`,
+  segredo `AMTPAG_SEGREDO` = o `SEGREDO_ASSIST` do núcleo). "Assinar" grava plano e ciclo (`assinada_em`) e cria a
+  assinatura no núcleo (`linkDoNucleo`, id em `atd_assinaturas.amtpag_assinatura_id`, metadados empresa/plano/ciclo/dia),
+  que cria a cobrança de cada ciclo e cobra sozinho no Pix Automático ou no cartão salvo. O checkout é a página
+  `/atendimento/pagar?t=` (pacote `@amtsistemas/checkout`, sem login: o token é a credencial; o núcleo só aceita a origem
+  `https://amtsistemas.com.br`). Trocar plano, ciclo ou valor cancela a assinatura do núcleo (e o Pix Automático) e cria
+  outra a partir do próximo vencimento; cancelar cancela no núcleo. Cada cobrança do núcleo vira uma fatura em
+  `atd_pagamentos` (`amtpag_cobranca_id`), sempre pelo estado que o aviso assinado (`/api/public/atendimento/amtpag`,
+  `processarAvisoNucleo`) ou a consulta ao abrir a tela trazem; pagou, libera até o vencimento seguinte no dia da
+  assinatura (`periodoAteNoDia`). O núcleo não aceita vencimento passado: quem paga atrasado vence hoje lá, mas o período
+  conta do vencimento real (`primeiroVencimentoNucleo`). Boleto só a partir de R$ 5,00 (`metodosDoAssist`). Sem
+  fidelidade. Preços só em `cobranca.ts` (`precoDoPlano`, por `tabela_preco`; preço novo = tabela nova, as antigas ficam e
+  cada assinatura guarda a sua; quem troca de plano mantém a tabela, quem volta depois de cancelar entra na atual); anual
+  = 10 mensalidades. Plano só é vendido com `disponivel: true` (o Profissional espera o Instagram existir). Vencimento em
+  `proximoVencimento`: fim do teste (quem assina no teste não perde dias; no checkout só autoriza o Pix Automático ou
+  guarda o cartão) ou do período pago, mesmo vencido, dentro da tolerância de 3 dias. O período pago sai só das faturas
+  pagas (`aposPagamentos`); estorno tira. Não há lembrete por e-mail: o aviso aparece no painel nos 3 últimos dias.
+  Mercado Pago (como era, 26/12/2026): fica só para as faturas antigas, uma fatura por período paga no checkout dele
+  (`faturaAposPagamentoMp`; webhook `/api/public/atendimento/mercadopago?t=ATD_MP_WEBHOOK_TOKEN`, que busca o pagamento
+  de novo na API e só aceita `external_reference` `atd:<id da fatura>`; a conta é a mesma do Dojo Manager, cujo webhook
+  ignora `atd:`). Não crie fatura nova no Mercado Pago.
 - Página de divulgação do AMT Assist: `/amt-assist` (pública, no sitemap e no llms.txt). Textos em `site-content.ts`
   (`ATENDE_*`) e preços lidos de `cobranca.ts`: descreva só o que o `/atendimento` já faz e, ao mudar uma tela, regra ou
   preço dele, confira esses textos. A ilustração (`components/site/atende-visual.tsx`) é desenho, não print.

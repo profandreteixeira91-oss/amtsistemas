@@ -478,7 +478,7 @@ function Planos() {
         ) : null}
       </div>
       <p className="mt-6 text-sm text-muted-foreground">
-        Pagamento por PIX, cartão ou boleto, pelo Mercado Pago. Sem fidelidade: cancelando, o robô
+        Pagamento por Pix Automático, cartão, PIX ou boleto. Sem fidelidade: cancelando, o robô
         responde até o fim do período pago.
       </p>
     </Section>
