@@ -5,7 +5,7 @@
     "": {
       "name": "tanstack_start_ts",
       "dependencies": {
-        "@amtsistemas/checkout": "^0.3.0",
+        "@amtsistemas/checkout": "^0.4.0",
         "@hookform/resolvers": "^5.2.2",
         "@lovable.dev/cloud-auth-js": "^1.1.2",
         "@radix-ui/react-accordion": "^1.2.12",
@@ -94,7 +94,7 @@
     },
   },
   "packages": {
-    "@amtsistemas/checkout": ["@amtsistemas/checkout@0.3.0", "", { "dependencies": { "payment-token-efi": "^3.5.1", "qrcode": "^1.5.4" }, "peerDependencies": { "react": ">=18", "react-dom": ">=18" } }, "sha512-CXuCUXWbekiB9hwRhOPh1ir86UMechexgNPoyIXZyQiE+UsY88xS+/X48Q7szfq7QOQTndAgEM4s59oHJTTC7g=="],
+    "@amtsistemas/checkout": ["@amtsistemas/checkout@0.4.0", "", { "dependencies": { "payment-token-efi": "^3.5.1", "qrcode": "^1.5.4" }, "peerDependencies": { "react": ">=18", "react-dom": ">=18" } }, "sha512-KUHmOLMBNd6PMyDXjnzCOnY6P40uiTROWQCYQyiPXw5wB8P3aV9meUAutb62x5pAAcqKYYOb2nXYyL9QtQ7b8Q=="],
 
     "@babel/code-frame": ["@babel/code-frame@7.29.0", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.28.5", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-9NhCeYjq9+3uxgdtp20LSiJXJvN0FeCtNGpJxuMFZ1Kv3cWUNb6DOhJwUvcVCzKGR66cw4njwM6hrJLqgOwbcw=="],
 
