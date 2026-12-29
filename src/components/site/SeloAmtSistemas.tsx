@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 // Selo "Desenvolvido pela AMT Sistemas" nos sistemas da AMT (divulgação orgânica). Cada lugar leva a própria UTM
 // (utm_medium=selo), contada em /admin › Visitas: o link abre em outra aba, então a visita chega como entrada.
 
-export type OrigemSelo = "assist-painel" | "assist-acesso";
+export type OrigemSelo = "assist-painel" | "assist-acesso" | "assist-pagamento";
 
 export function linkSeloAmt(origem: OrigemSelo): string {
   return `https://amtsistemas.com.br/?utm_source=${origem}&utm_medium=selo&utm_campaign=feito-pela-amt`;

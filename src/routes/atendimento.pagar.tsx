@@ -1,12 +1,12 @@
 // AMT Assist — página de pagamento da mensalidade: o checkout da AMT Pagamentos (pacote @amtsistemas/checkout) com o
 // tema do Assist. O token do link é a única credencial (abre sem login, para pagar de qualquer aparelho); o núcleo só
 // aceita esta origem. Quem libera o robô é o aviso assinado do núcleo, nunca esta página.
-import { Link, createFileRoute } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { Checkout, type Tema } from "@amtsistemas/checkout/react";
 import "@amtsistemas/checkout/estilo.css";
 import { ATD_NOME, BotaoTema } from "@/components/atendimento/atd-ui";
+import { SeloAmtSistemas } from "@/components/site/SeloAmtSistemas";
 import { useTemaAtd } from "@/components/atendimento/tema";
 
 export const Route = createFileRoute("/atendimento/pagar")({
@@ -36,48 +36,46 @@ const TEMA_BASE: Tema = {
 function Pagar() {
   const { t } = Route.useSearch();
   const { escuro } = useTemaAtd();
+  const navigate = useNavigate();
   const tema: Tema = {
     ...TEMA_BASE,
     modo: escuro ? "escuro" : "claro",
     destaque: escuro ? "var(--primary)" : "oklch(0.55 0.15 60)",
   };
+  // O checkout ocupa a tela inteira (no computador: resumo à esquerda, pagamento à direita). O logo fica sobre um
+  // fundo branco no resumo, então vai sempre na versão escura.
+  if (t) {
+    return (
+      <Checkout
+        token={t}
+        // Só para testar com o núcleo local (modo simulado); sem ela, o núcleo de produção.
+        base={import.meta.env.VITE_AMTPAG_URL || undefined}
+        tema={tema}
+        marca={{ nome: ATD_NOME, logo: "/brand/assist-logo-horizontal.svg" }}
+        voltar={{
+          texto: "Assinatura",
+          href: "/atendimento/assinatura",
+          aoClicar: () => void navigate({ to: "/atendimento/assinatura" }),
+        }}
+        rodape={
+          <div className="flex items-center gap-3">
+            <SeloAmtSistemas origem="assist-pagamento" />
+            <BotaoTema />
+          </div>
+        }
+      />
+    );
+  }
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-8">
-        <Link
-          to="/atendimento/assinatura"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ChevronLeft className="h-4 w-4" /> Assinatura
-        </Link>
-        <BotaoTema />
-      </header>
-      <main className="flex flex-1 justify-center px-4 pb-10 sm:px-8">
-        <div className="w-full max-w-md">
-          {t ? (
-            <Checkout
-              token={t}
-              // Só para testar com o núcleo local (modo simulado); sem ela, o núcleo de produção.
-              base={import.meta.env.VITE_AMTPAG_URL || undefined}
-              tema={tema}
-              marca={{
-                nome: ATD_NOME,
-                logo: escuro
-                  ? "/brand/assist-logo-horizontal-branco.svg"
-                  : "/brand/assist-logo-horizontal.svg",
-              }}
-            />
-          ) : (
-            <div className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground">
-              Link de pagamento incompleto. Volte para a{" "}
-              <Link to="/atendimento/assinatura" className="font-medium text-foreground underline">
-                assinatura
-              </Link>{" "}
-              e toque em Pagar de novo.
-            </div>
-          )}
-        </div>
-      </main>
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background px-4">
+      <div className="w-full max-w-md rounded-2xl border bg-card p-6 text-sm text-muted-foreground">
+        Link de pagamento incompleto. Volte para a{" "}
+        <Link to="/atendimento/assinatura" className="font-medium text-foreground underline">
+          assinatura
+        </Link>{" "}
+        e toque em Pagar de novo.
+      </div>
+      <SeloAmtSistemas origem="assist-pagamento" />
     </div>
   );
 }
