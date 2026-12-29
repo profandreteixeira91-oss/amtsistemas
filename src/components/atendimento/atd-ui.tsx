@@ -28,6 +28,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useAuth } from "@/hooks/use-auth";
 import { atdMinhaConta, type ContaAtd } from "@/lib/atendimento/conta.functions";
 import { cn } from "@/lib/utils";
+import { SeloAmtSistemas } from "@/components/site/SeloAmtSistemas";
 import { useTemaAtd, type TemaAtd } from "./tema";
 
 export const ATD_NOME = "AMT Assist";
@@ -43,13 +44,15 @@ export function AtdMarca({ className, compacta }: { className?: string; compacta
         alt={compacta ? ATD_NOME : ""}
         width={36}
         height={36}
-        className="h-9 w-9 shrink-0 drop-shadow-[0_3px_6px_oklch(0.6_0.15_60/0.25)]"
+        className="h-9 w-9 shrink-0 drop-shadow-[0_3px_8px_oklch(0.35_0.08_250/0.22)]"
       />
       {compacta ? null : (
         <span className="text-base font-extrabold tracking-tight">
-          A<span className="text-[oklch(0.72_0.17_65)]">M</span>T{" "}
-          <span className="font-semibold text-[oklch(0.62_0.16_58)] dark:text-[oklch(0.8_0.15_75)]">
-            Assist
+          <span className="text-[#003063] dark:text-white">
+            A<span className="text-[#009698] dark:text-[oklch(0.74_0.12_190)]">M</span>T
+          </span>{" "}
+          <span className="font-semibold tracking-[0.06em] text-[#003063]/80 dark:text-white/80">
+            ASSIST
           </span>
         </span>
       )}
@@ -171,7 +174,7 @@ export function AtdMoldura({
             ))}
           </ul>
         </div>
-        <p className="relative mt-12 text-xs text-white/50">Uma solução AMT Sistemas</p>
+        <SeloAmtSistemas origem="assist-acesso" tom="escuro" className="relative mt-12 w-fit" />
       </aside>
 
       <div className="flex min-h-dvh flex-col">
@@ -186,9 +189,10 @@ export function AtdMoldura({
             <div className="mt-7">{children}</div>
           </div>
         </main>
-        {rodape ? (
-          <footer className="px-4 pb-6 text-center text-xs text-muted-foreground">{rodape}</footer>
-        ) : null}
+        <footer className="space-y-2 px-4 pb-6 text-center text-xs text-muted-foreground">
+          {rodape ? <div>{rodape}</div> : null}
+          <SeloAmtSistemas origem="assist-acesso" className="lg:hidden" />
+        </footer>
       </div>
     </div>
   );
@@ -436,6 +440,7 @@ function RodapeConta({ email }: { email: string | undefined }) {
           <LogOut className="h-4 w-4" />
         </Button>
       </div>
+      <SeloAmtSistemas origem="assist-painel" className="px-1" />
     </div>
   );
 }

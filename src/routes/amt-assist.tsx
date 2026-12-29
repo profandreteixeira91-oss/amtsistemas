@@ -250,8 +250,8 @@ function Hero() {
             src="/brand/assist-logo.svg"
             alt="AMT Assist"
             width={1000}
-            height={490}
-            className="mx-auto h-auto w-44 sm:w-52"
+            height={998}
+            className="mx-auto h-auto w-40 sm:w-48"
           />
           <span className="mt-6 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--brand-navy)] shadow-sm">
             <Sparkles className="h-3.5 w-3.5 text-[var(--brand-teal)]" />

@@ -16,13 +16,23 @@
   daqui ficou desligada (`prospeccao_config.email_ativo`, `rodada_ativa` e `followup_ativo` falsos): não religue, senão
   as empresas recebem e-mail em dobro. O SAIR e os contatados daqui foram levados para o bloqueio do AMT Social.
 
+## Selo "Desenvolvido pela AMT Sistemas" (todos os sistemas)
+
+- Todo sistema ou site novo da AMT leva o selo "Desenvolvido pela AMT Sistemas"
+  (decisão do dono, 27/12/2026, divulgação orgânica): no rodapé do site, na barra lateral do painel e na tela de login.
+  O link vai para `https://amtsistemas.com.br/?utm_source=<sistema-lugar>&utm_medium=selo&utm_campaign=feito-pela-amt`,
+  abre em outra aba (`rel="noopener"`, sem `noreferrer`) e cada lugar tem o seu `utm_source`, contado em /admin ›
+  Visitas. Aqui o componente é `SeloAmtSistemas` (`components/site/SeloAmtSistemas.tsx`; origem nova entra em
+  `OrigemSelo`); no Dojo Manager é o `MadeByAmt`. Projeto novo cria o seu selo já no primeiro layout.
+
 ## AMT Assist (chatbot de atendimento, `/atendimento`)
 
 - Nome do produto: **AMT Assist** (era AMT Atende até 27/12/2026; decisão do dono). O nome aparece por `ATD_NOME`
   (`components/atendimento/atd-ui.tsx`); identificadores internos (`atd_*`, `/atendimento`, instâncias `atd-*`) ficam.
-  `/amt-atende` redireciona (301) para `/amt-assist`. Marca em `public/brand/assist-*` (símbolo, letreiro claro/branco,
-  horizontal e ícones), feita no padrão da família (AMT em letra geométrica com o M na cor do produto, âmbar; nome
-  espaçado embaixo); o gerador fica fora do Git.
+  `/amt-atende` redireciona (301) para `/amt-assist`. Marca em `public/brand/assist-*` (letreiro claro/branco, horizontal,
+  símbolo e ícones), feita sobre o logo da AMT Sistemas (decisão do dono, 27/12/2026): o símbolo vetorizado (A e T
+  azul-marinho `#003063`, M e quadradinhos verde-petróleo `#009698`), com o ponto da órbita virando um balão de conversa,
+  e "ASSIST" espaçado embaixo; o ícone usa o A, a órbita em degradê e o balão. O gerador fica fora do Git.
 - Tema claro e escuro só na área `/atendimento` (`components/atendimento/tema.tsx`): a escolha fica no navegador
   (`atd-tema`, padrão = sistema), o `<html>` ganha `atd` + `dark` ou `atd-claro` (tokens do claro em `styles.css`) e o
   script `SCRIPT_TEMA_ATD` do `__root` aplica antes de pintar. Tela nova usa os tokens (`bg-card`, `border`,
