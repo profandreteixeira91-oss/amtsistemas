@@ -30,7 +30,6 @@ const TEMA_BASE: Tema = {
   texto: "var(--foreground)",
   textoSuave: "var(--muted-foreground)",
   borda: "var(--border)",
-  raio: "16px",
 };
 
 function Pagar() {
@@ -42,8 +41,7 @@ function Pagar() {
     modo: escuro ? "escuro" : "claro",
     destaque: escuro ? "var(--primary)" : "oklch(0.55 0.15 60)",
   };
-  // O checkout ocupa a tela inteira (no computador: resumo à esquerda, pagamento à direita). O logo fica sobre um
-  // fundo branco no resumo, então vai sempre na versão escura.
+  // O checkout ocupa a tela inteira (no computador: resumo à esquerda, pagamento à direita).
   if (t) {
     return (
       <Checkout
@@ -51,7 +49,12 @@ function Pagar() {
         // Só para testar com o núcleo local (modo simulado); sem ela, o núcleo de produção.
         base={import.meta.env.VITE_AMTPAG_URL || undefined}
         tema={tema}
-        marca={{ nome: ATD_NOME, logo: "/brand/assist-logo-horizontal.svg" }}
+        marca={{
+          nome: ATD_NOME,
+          logo: escuro
+            ? "/brand/assist-logo-horizontal-branco.svg"
+            : "/brand/assist-logo-horizontal.svg",
+        }}
         voltar={{
           texto: "Assinatura",
           href: "/atendimento/assinatura",
