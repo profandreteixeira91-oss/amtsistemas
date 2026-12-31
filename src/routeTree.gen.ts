@@ -99,6 +99,7 @@ import { Route as AdminPainelWhatsappRouteImport } from './routes/admin/_painel/
 import { Route as AdminPainelVisitasRouteImport } from './routes/admin/_painel/visitas'
 import { Route as AdminPainelSistemasRouteImport } from './routes/admin/_painel/sistemas'
 import { Route as AdminPainelProspeccaoRouteImport } from './routes/admin/_painel/prospeccao'
+import { Route as AdminPainelParceirosRouteImport } from './routes/admin/_painel/parceiros'
 import { Route as AdminPainelMonitorRouteImport } from './routes/admin/_painel/monitor'
 import { Route as AdminPainelLeadsRouteImport } from './routes/admin/_painel/leads'
 import { Route as AdminPainelImplantacoesRouteImport } from './routes/admin/_painel/implantacoes'
@@ -574,6 +575,11 @@ const AdminPainelProspeccaoRoute = AdminPainelProspeccaoRouteImport.update({
   path: '/prospeccao',
   getParentRoute: () => AdminPainelRoute,
 } as any)
+const AdminPainelParceirosRoute = AdminPainelParceirosRouteImport.update({
+  id: '/parceiros',
+  path: '/parceiros',
+  getParentRoute: () => AdminPainelRoute,
+} as any)
 const AdminPainelMonitorRoute = AdminPainelMonitorRouteImport.update({
   id: '/monitor',
   path: '/monitor',
@@ -779,6 +785,7 @@ export interface FileRoutesByFullPath {
   '/admin/implantacoes': typeof AdminPainelImplantacoesRoute
   '/admin/leads': typeof AdminPainelLeadsRoute
   '/admin/monitor': typeof AdminPainelMonitorRoute
+  '/admin/parceiros': typeof AdminPainelParceirosRoute
   '/admin/prospeccao': typeof AdminPainelProspeccaoRoute
   '/admin/sistemas': typeof AdminPainelSistemasRoute
   '/admin/visitas': typeof AdminPainelVisitasRoute
@@ -888,6 +895,7 @@ export interface FileRoutesByTo {
   '/admin/implantacoes': typeof AdminPainelImplantacoesRoute
   '/admin/leads': typeof AdminPainelLeadsRoute
   '/admin/monitor': typeof AdminPainelMonitorRoute
+  '/admin/parceiros': typeof AdminPainelParceirosRoute
   '/admin/prospeccao': typeof AdminPainelProspeccaoRoute
   '/admin/sistemas': typeof AdminPainelSistemasRoute
   '/admin/visitas': typeof AdminPainelVisitasRoute
@@ -1002,6 +1010,7 @@ export interface FileRoutesById {
   '/admin/_painel/implantacoes': typeof AdminPainelImplantacoesRoute
   '/admin/_painel/leads': typeof AdminPainelLeadsRoute
   '/admin/_painel/monitor': typeof AdminPainelMonitorRoute
+  '/admin/_painel/parceiros': typeof AdminPainelParceirosRoute
   '/admin/_painel/prospeccao': typeof AdminPainelProspeccaoRoute
   '/admin/_painel/sistemas': typeof AdminPainelSistemasRoute
   '/admin/_painel/visitas': typeof AdminPainelVisitasRoute
@@ -1117,6 +1126,7 @@ export interface FileRouteTypes {
     | '/admin/implantacoes'
     | '/admin/leads'
     | '/admin/monitor'
+    | '/admin/parceiros'
     | '/admin/prospeccao'
     | '/admin/sistemas'
     | '/admin/visitas'
@@ -1226,6 +1236,7 @@ export interface FileRouteTypes {
     | '/admin/implantacoes'
     | '/admin/leads'
     | '/admin/monitor'
+    | '/admin/parceiros'
     | '/admin/prospeccao'
     | '/admin/sistemas'
     | '/admin/visitas'
@@ -1339,6 +1350,7 @@ export interface FileRouteTypes {
     | '/admin/_painel/implantacoes'
     | '/admin/_painel/leads'
     | '/admin/_painel/monitor'
+    | '/admin/_painel/parceiros'
     | '/admin/_painel/prospeccao'
     | '/admin/_painel/sistemas'
     | '/admin/_painel/visitas'
@@ -2045,6 +2057,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPainelProspeccaoRouteImport
       parentRoute: typeof AdminPainelRoute
     }
+    '/admin/_painel/parceiros': {
+      id: '/admin/_painel/parceiros'
+      path: '/parceiros'
+      fullPath: '/admin/parceiros'
+      preLoaderRoute: typeof AdminPainelParceirosRouteImport
+      parentRoute: typeof AdminPainelRoute
+    }
     '/admin/_painel/monitor': {
       id: '/admin/_painel/monitor'
       path: '/monitor'
@@ -2349,6 +2368,7 @@ interface AdminPainelRouteChildren {
   AdminPainelImplantacoesRoute: typeof AdminPainelImplantacoesRoute
   AdminPainelLeadsRoute: typeof AdminPainelLeadsRoute
   AdminPainelMonitorRoute: typeof AdminPainelMonitorRoute
+  AdminPainelParceirosRoute: typeof AdminPainelParceirosRoute
   AdminPainelProspeccaoRoute: typeof AdminPainelProspeccaoRoute
   AdminPainelSistemasRoute: typeof AdminPainelSistemasRoute
   AdminPainelVisitasRoute: typeof AdminPainelVisitasRoute
@@ -2364,6 +2384,7 @@ const AdminPainelRouteChildren: AdminPainelRouteChildren = {
   AdminPainelImplantacoesRoute: AdminPainelImplantacoesRoute,
   AdminPainelLeadsRoute: AdminPainelLeadsRoute,
   AdminPainelMonitorRoute: AdminPainelMonitorRoute,
+  AdminPainelParceirosRoute: AdminPainelParceirosRoute,
   AdminPainelProspeccaoRoute: AdminPainelProspeccaoRoute,
   AdminPainelSistemasRoute: AdminPainelSistemasRoute,
   AdminPainelVisitasRoute: AdminPainelVisitasRoute,
