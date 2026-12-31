@@ -183,20 +183,3 @@ export function statementText(a: Affiliate, st: AffiliateDetail["statement"]): s
     "Obrigado pela parceria!",
   ].join("\n");
 }
-
-/** Mensagem de boas-vindas com o link, para mandar ao aprovar. */
-export function welcomeText(a: Affiliate): string {
-  const first = a.name.split(" ")[0];
-  return [
-    `Olá, ${first}! Aqui é da AMT. Seu cadastro no Parceiros AMT foi aprovado.`,
-    "",
-    `Seu link: ${a.code ? affiliateLink(a.code) : "(sem código)"}`,
-    `Seu código: ${a.code ?? "—"}`,
-    "",
-    `A academia que criar a conta pelo seu link testa 30 dias grátis, com a implantação por nossa conta. Quando ela assinar, você recebe ${Math.round(a.commission_rate * 100)}% de cada mensalidade paga nos primeiros ${a.commission_months} meses, por Pix, todo mês, com o extrato.`,
-    "",
-    a.pix_key
-      ? `Chave Pix cadastrada: ${a.pix_key}`
-      : "Me manda a sua chave Pix para os pagamentos?",
-  ].join("\n");
-}

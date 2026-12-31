@@ -24,7 +24,6 @@ import {
   recentPeriods,
   statementText,
   waLink,
-  welcomeText,
   type Affiliate,
   type AffiliateDetail,
   type AffiliateSummary,
@@ -52,6 +51,20 @@ const SUB_STATUS: Record<string, string> = {
   cancelled: "Cancelada",
   canceled: "Cancelada",
 };
+
+type Feedback = { kind: "ok" | "error"; text: string };
+type WelcomeResult = { sent: boolean; error?: string };
+
+/** Resultado das boas-vindas no WhatsApp (Edge Function amt-partners, welcome.ts). */
+function welcomeFeedback(w: WelcomeResult | null, done: string): Feedback {
+  if (!w) return { kind: "ok", text: `${done}.` };
+  return w.sent
+    ? { kind: "ok", text: `${done}: as boas-vindas com o link saíram no WhatsApp.` }
+    : {
+        kind: "error",
+        text: `${done}, mas as boas-vindas não saíram no WhatsApp (${w.error ?? "erro"}). Use "Reenviar boas-vindas".`,
+      };
+}
 
 const date = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString("pt-BR") : "—");
 
@@ -90,6 +103,7 @@ export function AffiliatesWorkspace({
   const [period, setPeriod] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("ativo");
   const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState<Feedback | null>(null);
   const [creating, setCreating] = useState(false);
 
   async function load() {
@@ -142,6 +156,14 @@ export function AffiliatesWorkspace({
           </Button>
         </div>
       </div>
+
+      {notice ? (
+        <div
+          className={`rounded-xl border px-4 py-3 text-sm ${notice.kind === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}
+        >
+          {notice.text}
+        </div>
+      ) : null}
 
       {message ? (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -202,6 +224,7 @@ export function AffiliatesWorkspace({
                 type="button"
                 onClick={() => {
                   setCreating(false);
+                  setNotice(null);
                   onSelect(a.id);
                 }}
                 className={`block w-full border-b border-slate-100 px-4 py-3.5 text-left last:border-0 hover:bg-slate-50 ${selectedId === a.id ? "bg-blue-50/60" : ""}`}
@@ -235,7 +258,8 @@ export function AffiliatesWorkspace({
         <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           {creating ? (
             <AffiliateForm
-              onSaved={(a) => {
+              onSaved={(a, n) => {
+                setNotice(n);
                 setCreating(false);
                 void load();
                 onSelect(a.id);
@@ -380,7 +404,7 @@ function AffiliateForm({
   onSaved,
   onCancel,
 }: {
-  onSaved: (a: Affiliate) => void;
+  onSaved: (a: Affiliate, notice: Feedback) => void;
   onCancel: () => void;
 }) {
   const [form, setForm] = useState<FormState>(toForm());
@@ -390,12 +414,15 @@ function AffiliateForm({
     setBusy(true);
     setError("");
     try {
-      const { affiliate } = await affiliatesCall<{ affiliate: Affiliate }>("save", payload(form));
+      const { affiliate, whatsapp } = await affiliatesCall<{
+        affiliate: Affiliate;
+        whatsapp: WelcomeResult | null;
+      }>("save", payload(form));
       await audit("dojo_amt_partner.created", affiliate.id, {
         name: affiliate.name,
         code: affiliate.code,
       });
-      onSaved(affiliate);
+      onSaved(affiliate, welcomeFeedback(whatsapp, "Parceiro cadastrado"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível salvar.");
     } finally {
@@ -407,7 +434,7 @@ function AffiliateForm({
       <div>
         <h3 className="text-base font-semibold text-slate-950">Novo parceiro</h3>
         <p className="mt-0.5 text-xs text-slate-500">
-          Entra já ativo, com o link pronto para mandar.
+          Entra já ativo e recebe as boas-vindas com o link no WhatsApp, pelo número do suporte.
         </p>
       </div>
       <FormFields form={form} setForm={setForm} />
@@ -432,7 +459,7 @@ function AffiliateDetailPanel({ id, onChanged }: { id: string; onChanged: () => 
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   async function load(p = period) {
     try {
@@ -449,12 +476,11 @@ function AffiliateDetailPanel({ id, onChanged }: { id: string; onChanged: () => 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recarrega quando troca o parceiro
   }, [id]);
 
-  async function run(label: string, fn: () => Promise<unknown>, okText: string) {
+  async function run(label: string, fn: () => Promise<Feedback | void>, okText: string) {
     setBusy(true);
     setFeedback(null);
     try {
-      await fn();
-      setFeedback({ kind: "ok", text: okText });
+      setFeedback((await fn()) ?? { kind: "ok", text: okText });
     } catch (e) {
       setFeedback({
         kind: "error",
@@ -479,8 +505,12 @@ function AffiliateDetailPanel({ id, onChanged }: { id: string; onChanged: () => 
     run(
       "Situação",
       async () => {
-        await affiliatesCall("save", { id, status });
+        const { whatsapp } = await affiliatesCall<{ whatsapp: WelcomeResult | null }>("save", {
+          id,
+          status,
+        });
         await audit("dojo_amt_partner.status_changed", id, { from: a.status, to: status });
+        if (whatsapp) return welcomeFeedback(whatsapp, "Parceiro aprovado");
       },
       okText,
     );
@@ -506,9 +536,7 @@ function AffiliateDetailPanel({ id, onChanged }: { id: string; onChanged: () => 
               <Button
                 size="sm"
                 disabled={busy}
-                onClick={() =>
-                  void setStatus("ativo", "Parceiro aprovado: mande o link pelo WhatsApp.")
-                }
+                onClick={() => void setStatus("ativo", "Parceiro aprovado.")}
                 className="gap-1.5"
               >
                 <CheckCircle2 className="h-4 w-4" /> Aprovar
@@ -577,11 +605,30 @@ function AffiliateDetailPanel({ id, onChanged }: { id: string; onChanged: () => 
           >
             <Copy className="h-3.5 w-3.5" /> Copiar link
           </Button>
-          <Button size="sm" variant="outline" className="gap-1.5" asChild>
-            <a href={waLink(a.whatsapp, welcomeText(a))} target="_blank" rel="noopener noreferrer">
-              <MessageCircle className="h-3.5 w-3.5" /> Mandar boas-vindas
-            </a>
-          </Button>
+          {a.status === "ativo" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+              disabled={busy}
+              onClick={() =>
+                void run(
+                  "Boas-vindas",
+                  async () => {
+                    const { whatsapp } = await affiliatesCall<{ whatsapp: WelcomeResult }>(
+                      "welcome",
+                      { id },
+                    );
+                    await audit("dojo_amt_partner.welcome_sent", id, { sent: whatsapp.sent });
+                    return welcomeFeedback(whatsapp, "Pronto");
+                  },
+                  "",
+                )
+              }
+            >
+              <MessageCircle className="h-3.5 w-3.5" /> Reenviar boas-vindas
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
