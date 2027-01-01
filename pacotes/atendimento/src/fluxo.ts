@@ -165,6 +165,20 @@ const irPara = z.object({
   ]),
 });
 
+/**
+ * Consulta aos dados do sistema que usa o pacote (ex.: mensalidade do aluno, grade de horários). O sistema entrega as
+ * fontes que tem (`Contexto.consultar`) e monta as mensagens com os dados de verdade; o fluxo só diz qual fonte e para
+ * onde seguir. Sem cadastro / nada encontrado: se o caminho não estiver ligado, segue pelo `proximo`.
+ */
+const consulta = z.object({
+  ...blocoBase,
+  tipo: z.literal("consulta"),
+  fonte: z.string().max(40).default(""),
+  proximo: ligacao,
+  vazio: ligacao,
+  semCadastro: ligacao,
+});
+
 const encerrar = z.object({
   ...blocoBase,
   tipo: z.literal("encerrar"),
@@ -182,6 +196,7 @@ export const blocoSchema = z.discriminatedUnion("tipo", [
   transferir,
   etiqueta,
   irPara,
+  consulta,
   encerrar,
 ]);
 
@@ -206,6 +221,7 @@ export const NOMES_BLOCOS: Record<TipoBloco, string> = {
   transferir: "Transferir para atendente",
   etiqueta: "Etiqueta / anotação",
   ir_para: "Ir para",
+  consulta: "Consulta ao sistema",
   encerrar: "Encerrar",
 };
 
@@ -243,6 +259,12 @@ export function saidasDoBloco(b: Bloco): { saida: string; destino: string | unde
       ];
     case "ir_para":
       return b.destino.tipo === "bloco" ? [{ saida: "destino", destino: b.destino.bloco }] : [];
+    case "consulta":
+      return [
+        { saida: "respondeu", destino: b.proximo },
+        ...(b.vazio ? [{ saida: "nada encontrado", destino: b.vazio }] : []),
+        ...(b.semCadastro ? [{ saida: "sem cadastro", destino: b.semCadastro }] : []),
+      ];
     case "transferir":
     case "encerrar":
       return [];
@@ -258,11 +280,14 @@ export type Problema = { nivel: "erro" | "aviso"; bloco?: string; mensagem: stri
  * Confere o fluxo antes de publicar. Erro impede publicar; aviso só alerta.
  * `fluxosDaEmpresa`: ids dos outros fluxos, para conferir os "Ir para" que abrem outro fluxo.
  * `pixConfigurado`: a empresa já salvou a chave PIX (sem ela o bloco PIX não publica).
+ * `fontes`: fontes de Consulta que o sistema oferece (sem a lista, o bloco Consulta não publica).
  */
+export type OpcoesValidacao = { pixConfigurado?: boolean; fontes?: readonly string[] };
+
 export function validarFluxo(
   fluxo: Fluxo,
   fluxosDaEmpresa: readonly string[] = [],
-  opcoes: { pixConfigurado?: boolean } = {},
+  opcoes: OpcoesValidacao = {},
 ): Problema[] {
   const problemas: Problema[] = [];
   const porId = new Map<string, Bloco>();
@@ -407,7 +432,24 @@ export function validarFluxo(
           mensagem: `${nome(b)}: nenhuma Pergunta deste fluxo guarda {${valor.nome}}; sem ela o valor fica em aberto.`,
         });
     }
-    if ((b.tipo === "mensagem" || b.tipo === "pix" || b.tipo === "etiqueta") && !b.proximo) {
+    if (b.tipo === "consulta") {
+      if (!b.fonte)
+        problemas.push({
+          nivel: "erro",
+          bloco: b.id,
+          mensagem: `${nome(b)}: escolha o que consultar.`,
+        });
+      else if (!opcoes.fontes?.includes(b.fonte))
+        problemas.push({
+          nivel: "erro",
+          bloco: b.id,
+          mensagem: `${nome(b)}: esta consulta não está disponível aqui.`,
+        });
+    }
+    if (
+      (b.tipo === "mensagem" || b.tipo === "pix" || b.tipo === "etiqueta" || b.tipo === "consulta") &&
+      !b.proximo
+    ) {
       problemas.push({
         nivel: "aviso",
         bloco: b.id,
@@ -471,6 +513,7 @@ const NOMES_CAMPOS: Record<string, string> = {
   nome: "o nome",
   valor: "o valor",
   regras: "as regras",
+  fonte: "o que consultar",
   latitude: "a localização",
   longitude: "a localização",
 };
@@ -479,7 +522,7 @@ const NOMES_CAMPOS: Record<string, string> = {
 export function conferirRascunho(
   rascunho: unknown,
   fluxosDaEmpresa: readonly string[] = [],
-  opcoes: { pixConfigurado?: boolean } = {},
+  opcoes: OpcoesValidacao = {},
 ): { fluxo: Fluxo | null; problemas: Problema[] } {
   const r = fluxoSchema.safeParse(rascunho);
   if (r.success) return { fluxo: r.data, problemas: validarFluxo(r.data, fluxosDaEmpresa, opcoes) };

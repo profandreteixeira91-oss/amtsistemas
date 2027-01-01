@@ -85,17 +85,43 @@ export type DadosEditor = {
 };
 
 /** Editor do fluxo. Precisa estar dentro de um ReactFlowProvider (de @xyflow/react). */
-export function EditorFluxo({ inicial, adaptador }: { inicial: DadosEditor; adaptador: AdaptadorEditor }) {
+export function EditorFluxo({
+  inicial,
+  adaptador,
+  className,
+}: {
+  inicial: DadosEditor;
+  adaptador: AdaptadorEditor;
+  /** Classes da caixa do editor (padrão: tela inteira, `h-dvh`). Ex.: `h-[calc(100dvh-4rem)]` abaixo de uma barra. */
+  className?: string;
+}) {
   return (
     <ProvedorAdaptador valor={adaptador}>
-      <EditorInterno inicial={inicial} />
+      <EditorInterno inicial={inicial} className={className} />
     </ProvedorAdaptador>
   );
 }
 
-function EditorInterno({ inicial }: { inicial: DadosEditor }) {
-  const { salvarRascunho, publicar: publicarFluxo, avisar, Link, rotas, acoesTopo, escuro = false } =
-    useAdaptador();
+function EditorInterno({ inicial, className }: { inicial: DadosEditor; className?: string }) {
+  const {
+    salvarRascunho,
+    publicar: publicarFluxo,
+    avisar,
+    Link,
+    rotas,
+    acoesTopo,
+    escuro = false,
+    consultas,
+    ocultarBlocos,
+  } = useAdaptador();
+  const paleta = useMemo(
+    () =>
+      PALETA.filter(
+        (t) => !ocultarBlocos?.includes(t) && (t !== "consulta" || !!consultas?.fontes.length),
+      ),
+    [ocultarBlocos, consultas],
+  );
+  const fontes = useMemo(() => consultas?.fontes.map((f) => f.fonte), [consultas]);
   const { screenToFlowPosition, fitView, setCenter } = useReactFlow();
   // No celular o desenho inteiro fica pequeno demais: começa no Início, num zoom que dá para ler.
   const [estreito] = useState(
@@ -120,8 +146,8 @@ function EditorInterno({ inicial }: { inicial: DadosEditor }) {
 
   const outrosIds = useMemo(() => inicial.outros.map((o) => o.id), [inicial.outros]);
   const { problemas, fluxo: fluxoConferido } = useMemo(
-    () => conferirRascunho(fluxo, outrosIds, { pixConfigurado: !!pix }),
-    [fluxo, outrosIds, pix],
+    () => conferirRascunho(fluxo, outrosIds, { pixConfigurado: !!pix, fontes }),
+    [fluxo, outrosIds, pix, fontes],
   );
   const erros = problemas.filter((p) => p.nivel === "erro");
 
@@ -335,7 +361,7 @@ function EditorInterno({ inicial }: { inicial: DadosEditor }) {
   function soltar(e: DragEvent) {
     e.preventDefault();
     const tipo = e.dataTransfer.getData(TIPO_ARRASTO) as TipoBloco;
-    if (!tipo || !PALETA.includes(tipo)) return;
+    if (!tipo || !paleta.includes(tipo)) return;
     const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
     adicionar(tipo, { x: p.x - 128, y: p.y - 30 });
   }
@@ -376,7 +402,7 @@ function EditorInterno({ inicial }: { inicial: DadosEditor }) {
   const vazio = fluxo.blocos.length <= 1;
 
   return (
-    <div className="flex h-dvh flex-col bg-background">
+    <div className={cn("flex h-dvh flex-col bg-background", className)}>
       {/* barra de cima */}
       <header className="relative z-20 border-b border-border bg-card/70 backdrop-blur-xl">
         <div className="flex items-center gap-1.5 px-2 py-2 sm:gap-2 sm:px-3">
@@ -525,14 +551,14 @@ function EditorInterno({ inicial }: { inicial: DadosEditor }) {
               </p>
             </div>
             <div className="flex gap-2 overflow-x-auto px-2 py-2 [scrollbar-width:none] lg:h-[calc(100%-4.5rem)] lg:flex-col lg:gap-0 lg:overflow-y-auto lg:overflow-x-hidden lg:px-3 lg:pb-4 [&::-webkit-scrollbar]:hidden">
-              {GRUPOS_PALETA.map((g) => (
+              {GRUPOS_PALETA.filter((g) => g.tipos.some((t) => paleta.includes(t))).map((g) => (
                 <div key={g.titulo} className="contents lg:block lg:pt-3">
                   <p className="hidden px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80 lg:block">
                     {g.titulo}
                   </p>
                   <div className="contents lg:flex lg:flex-col lg:gap-1.5">
                     {g.tipos
-                      .filter((t) => PALETA.includes(t))
+                      .filter((t) => paleta.includes(t))
                       .map((tipo) => (
                         <ItemPaleta key={tipo} tipo={tipo} onTocar={() => tocarNaPaleta(tipo)} />
                       ))}

@@ -201,6 +201,8 @@ function Campos(props: Props) {
           outros={props.outrosFluxos}
         />
       );
+    case "consulta":
+      return <CamposConsulta bloco={bloco} onMudar={onMudar} />;
     case "encerrar":
       return (
         <Texto
@@ -335,8 +337,56 @@ const nomeVariavel = (t: string) =>
 
 // ---------- por tipo ----------
 
+function CamposConsulta({
+  bloco,
+  onMudar,
+}: {
+  bloco: BlocoDe<"consulta">;
+  onMudar: (b: Bloco) => void;
+}) {
+  const { consultas } = useAdaptador();
+  const fontes = consultas?.fontes ?? [];
+  const atual = fontes.find((f) => f.fonte === bloco.fonte);
+  return (
+    <>
+      <Campo rotulo="O que consultar">
+        <Select value={bloco.fonte || undefined} onValueChange={(fonte) => onMudar({ ...bloco, fonte })}>
+          <SelectTrigger>
+            <SelectValue placeholder="Escolha" />
+          </SelectTrigger>
+          <SelectContent>
+            {fontes.map((f) => (
+              <SelectItem key={f.fonte} value={f.fonte}>
+                {f.nome}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Campo>
+      {atual ? <p className="text-sm text-muted-foreground">{atual.ajuda}</p> : null}
+      <div className="space-y-1.5 rounded-lg bg-foreground/[0.03] p-3 text-xs text-muted-foreground">
+        <p>
+          O robô busca os dados na hora e responde sozinho. Depois, segue pela saída que servir:
+        </p>
+        <p>
+          <strong className="text-foreground">Respondeu</strong>: mandou a resposta.
+        </p>
+        <p>
+          <strong className="text-foreground">Nada encontrado</strong>: não havia o que mostrar (ex.: nenhuma mensalidade em
+          aberto). Sem ligação, segue por Respondeu.
+        </p>
+        <p>
+          <strong className="text-foreground">Sem cadastro</strong>: o número não é de ninguém cadastrado. Sem ligação, segue
+          por Respondeu.
+        </p>
+      </div>
+    </>
+  );
+}
+
 function LinkHorario() {
   const { Link, rotas } = useAdaptador();
+  if (!rotas.horario) return null;
   return (
     <Button asChild size="sm" variant="outline">
       <Link to={rotas.horario}>Configurar o horário</Link>

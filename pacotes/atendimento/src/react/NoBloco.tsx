@@ -6,6 +6,7 @@ import { NOMES_BLOCOS, type Bloco } from "../fluxo.ts";
 import { resumoBloco, saidas } from "../grafo.ts";
 import { cn } from "./ui/utils.ts";
 import { VISUAL_BLOCOS } from "./blocos-visual.ts";
+import { useAdaptador } from "./adaptador.tsx";
 
 export type DadosNo = {
   bloco: Bloco;
@@ -25,6 +26,11 @@ function NoBlocoBase({ data, selected }: NodeProps<NoFluxo>) {
   const lista = saidas(bloco);
   const unica = lista.length === 1 && !lista[0].rotulo;
   const titulo = bloco.titulo?.trim();
+  const { consultas } = useAdaptador();
+  const resumo =
+    bloco.tipo === "consulta" && bloco.fonte
+      ? `Consulta: ${consultas?.fontes.find((f) => f.fonte === bloco.fonte)?.nome ?? bloco.fonte}`
+      : resumoBloco(bloco);
 
   return (
     <div
@@ -91,7 +97,7 @@ function NoBlocoBase({ data, selected }: NodeProps<NoFluxo>) {
       ) : null}
 
       <p className="mx-3 mb-3 line-clamp-3 whitespace-pre-line rounded-lg bg-foreground/[0.03] px-2.5 py-2 text-xs leading-relaxed text-muted-foreground">
-        {resumoBloco(bloco)}
+        {resumo}
       </p>
       {bloco.tipo === "mensagem" && bloco.midia?.tipo === "imagem" ? (
         <img

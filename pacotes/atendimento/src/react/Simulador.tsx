@@ -2,7 +2,7 @@
 // Nada é salvo nem enviado; o PIX de teste usa a chave da empresa só para mostrar o QR.
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Bot, Headset, MapPin, RotateCcw, Send, Tag, X } from "lucide-react";
+import { Bot, DatabaseZap, Headset, MapPin, RotateCcw, Send, Tag, X } from "lucide-react";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
 import {
@@ -19,7 +19,9 @@ import {
   type Contexto,
   type Estado,
   type FluxoPublicado,
+  type ResolverConsulta,
 } from "../motor.ts";
+import { useAdaptador, type FonteConsulta } from "./adaptador.tsx";
 import type { ConfigPix } from "../pix.ts";
 import { paraCanal, type EventoInterno, type MensagemCanal } from "../saida.ts";
 import { cn } from "./ui/utils.ts";
@@ -67,7 +69,28 @@ export function Simulador({
   const [texto, setTexto] = useState("");
   const [contato, setContato] = useState("Maria Souza");
   const [modoHorario, setModoHorario] = useState<ModoHorario>("real");
+  const { consultas, ocultarBlocos } = useAdaptador();
+  // Sistema sem horário de atendimento (bloco escondido): não há o que simular no horário.
+  const semHorario = !!ocultarBlocos?.includes("horario");
+  /** Contato de teste das Consultas ("" = sem cadastro) e os dados dele já carregados. */
+  const [contatoTeste, setContatoTeste] = useState("");
+  const [resolver, setResolver] = useState<{ de: string; fn: ResolverConsulta } | null>(null);
+  const [carregando, setCarregando] = useState(false);
   const conta = useRef(0);
+
+  useEffect(() => {
+    if (!consultas) return;
+    let vivo = true;
+    setCarregando(true);
+    consultas
+      .preparar(contatoTeste || null)
+      .then((fn) => vivo && setResolver({ de: contatoTeste, fn }))
+      .catch(() => vivo && setResolver(null))
+      .finally(() => vivo && setCarregando(false));
+    return () => {
+      vivo = false;
+    };
+  }, [consultas, contatoTeste]);
   const fim = useRef<HTMLDivElement>(null);
 
   const contexto: Contexto | null = useMemo(() => {
@@ -94,8 +117,29 @@ export function Simulador({
       horario,
       forcarHorario: modoHorario === "real" ? undefined : modoHorario,
       fuso,
+      consultar: resolver?.de === contatoTeste ? resolver.fn : undefined,
     };
-  }, [fluxo, outros, modoHorario, horario, fluxoId, nomeFluxo, nomeEmpresa, contato, pix, fuso]);
+  }, [
+    fluxo,
+    outros,
+    modoHorario,
+    horario,
+    fluxoId,
+    nomeFluxo,
+    nomeEmpresa,
+    contato,
+    pix,
+    fuso,
+    resolver,
+    contatoTeste,
+  ]);
+
+  function trocarContato(id: string) {
+    setContatoTeste(id);
+    const c = consultas?.contatosTeste.find((x) => x.id === id);
+    setContato(c ? c.nome : "Maria Souza");
+    reiniciar();
+  }
 
   useEffect(() => {
     fim.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -113,7 +157,7 @@ export function Simulador({
 
   function enviar(mensagem: string) {
     const t = mensagem.trim();
-    if (!t || !contexto) return;
+    if (!t || !contexto || carregando) return;
     const novas: Linha[] = [{ id: ++conta.current, de: "cliente", texto: t }];
     const r = proximoPasso(
       estado,
@@ -174,7 +218,31 @@ export function Simulador({
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 border-b px-4 py-2">
+      {consultas ? (
+        <div className="border-b px-4 py-2">
+          <Select value={contatoTeste || "_"} onValueChange={(v) => trocarContato(v === "_" ? "" : v)}>
+            <SelectTrigger className="h-8 text-xs" aria-label="Quem está escrevendo">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="_">Contato sem cadastro (interessado)</SelectItem>
+              {consultas.contatosTeste.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.nome}
+                  {c.detalhe ? ` · ${c.detalhe}` : ""}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {carregando
+              ? "Carregando os dados de verdade desse contato…"
+              : "As Consultas usam os dados de verdade desse contato. Nada é gravado."}
+          </p>
+        </div>
+      ) : null}
+
+      <div className={cn("grid gap-2 border-b px-4 py-2", semHorario ? "grid-cols-1" : "grid-cols-2")}>
         <Input
           value={contato}
           onChange={(e) => setContato(e.target.value.slice(0, 60))}
@@ -182,6 +250,7 @@ export function Simulador({
           placeholder="Nome do cliente"
           className="h-8 text-xs"
         />
+        {semHorario ? null : (
         <Select value={modoHorario} onValueChange={(v) => setModoHorario(v as ModoHorario)}>
           <SelectTrigger className="h-8 text-xs" aria-label="Horário na simulação">
             <SelectValue />
@@ -192,6 +261,7 @@ export function Simulador({
             <SelectItem value="fechado">Fora do horário</SelectItem>
           </SelectContent>
         </Select>
+        )}
       </div>
 
       <div className="flex-1 space-y-2 overflow-y-auto bg-[#efeae2] px-3 py-3 dark:bg-zinc-900">
@@ -205,7 +275,7 @@ export function Simulador({
           </p>
         ) : null}
         {linhas.map((l) => (
-          <LinhaChat key={l.id} linha={l} />
+          <LinhaChat key={l.id} linha={l} fontes={consultas?.fontes ?? []} />
         ))}
         <div ref={fim} />
       </div>
@@ -237,7 +307,7 @@ export function Simulador({
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           placeholder="Mensagem do cliente"
-          disabled={!fluxo}
+          disabled={!fluxo || carregando}
           maxLength={1000}
           autoFocus
         />
@@ -266,7 +336,7 @@ function Bolha({ lado, children }: { lado: "cliente" | "robo"; children: React.R
   );
 }
 
-function LinhaChat({ linha }: { linha: Linha }) {
+function LinhaChat({ linha, fontes }: { linha: Linha; fontes: readonly FonteConsulta[] }) {
   if (linha.de === "cliente") return <Bolha lado="cliente">{linha.texto}</Bolha>;
   if (linha.de === "aviso")
     return (
@@ -281,14 +351,22 @@ function LinhaChat({ linha }: { linha: Linha }) {
         ? `Conversa passada para a equipe ${MOTIVO[e.motivo]}. O robô para de responder.`
         : e.tipo === "encerrar"
           ? "Atendimento encerrado. A próxima mensagem do cliente recomeça."
-          : [
+          : e.tipo === "sistema"
+            ? `O sistema registraria: ${fontes.find((f) => f.fonte === e.fonte)?.nome ?? e.fonte}${
+                Object.keys(e.dados).length
+                  ? ` (${Object.entries(e.dados)
+                      .map(([k, v]) => `${k}: ${v}`)
+                      .join(", ")})`
+                  : ""
+              }. No simulador nada é gravado`
+            : [
               e.adicionar.length ? `Etiqueta: ${e.adicionar.join(", ")}` : "",
               e.remover.length ? `Tirou: ${e.remover.join(", ")}` : "",
               e.nota ? `Anotação: ${e.nota}` : "",
             ]
               .filter(Boolean)
               .join(" · ");
-    const Icone = e.tipo === "etiquetas" ? Tag : Headset;
+    const Icone = e.tipo === "etiquetas" ? Tag : e.tipo === "sistema" ? DatabaseZap : Headset;
     return (
       <p className="mx-auto flex max-w-[90%] items-start justify-center gap-1 rounded-md bg-background/80 px-2 py-1 text-center text-[11px] text-muted-foreground">
         <Icone className="mt-0.5 h-3 w-3 shrink-0" />

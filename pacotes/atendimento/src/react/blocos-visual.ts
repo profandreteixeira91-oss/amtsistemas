@@ -3,6 +3,7 @@ import {
   CircleStop,
   Clock,
   CornerDownRight,
+  DatabaseZap,
   GitFork,
   Headset,
   ListOrdered,
@@ -85,6 +86,12 @@ export const VISUAL_BLOCOS: Record<TipoBloco, VisualBloco> = {
     hex: "#64748b",
     ajuda: "Pula para outro bloco ou outro fluxo.",
   },
+  consulta: {
+    icone: DatabaseZap,
+    cor: "text-cyan-600 bg-cyan-500/10",
+    hex: "#0891b2",
+    ajuda: "Responde com os dados do sistema (ex.: mensalidade, horários).",
+  },
   encerrar: {
     icone: CircleStop,
     cor: "text-zinc-500 bg-zinc-500/10",
@@ -97,5 +104,6 @@ export const VISUAL_BLOCOS: Record<TipoBloco, VisualBloco> = {
 export const GRUPOS_PALETA: { titulo: string; tipos: TipoBloco[] }[] = [
   { titulo: "Conversa", tipos: ["mensagem", "menu", "pergunta", "pix"] },
   { titulo: "Regras", tipos: ["horario", "condicao", "etiqueta", "ir_para"] },
+  { titulo: "Sistema", tipos: ["consulta"] },
   { titulo: "Final", tipos: ["transferir", "encerrar"] },
 ];

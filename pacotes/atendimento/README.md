@@ -33,6 +33,26 @@ const adaptador: AdaptadorEditor = {
 </ReactFlowProvider>;
 ```
 
+## Consulta aos dados do sistema (0.2.0)
+
+O bloco **Consulta ao sistema** responde com dados de verdade (ex.: a mensalidade do aluno). O motor continua puro: o
+sistema carrega os dados antes e entrega um resolvedor síncrono em `Contexto.consultar`.
+
+```ts
+const consultar: ResolverConsulta = (fonte, variaveis) =>
+  fonte === "mensalidade"
+    ? { situacao: "ok", acoes: [{ tipo: "texto", texto: "Janeiro: R$ 150,00, vence dia 10" }] }
+    : null; // null = indisponível: o motor chama a equipe
+```
+
+`situacao` escolhe a saída do bloco (`ok` → Respondeu, `vazio` → Nada encontrado, `sem_cadastro` → Sem cadastro; saída
+não ligada segue por Respondeu). Uma ação `{ tipo: "sistema", fonte, dados }` é um pedido ao sistema (ex.: registrar a
+aula experimental): sai como evento interno, quem chama executa e o simulador só mostra. Os textos da fonte não passam
+pela troca de `{variáveis}`.
+
+No editor, o adaptador recebe `consultas: { fontes, contatosTeste, preparar }` (sem isso o bloco não aparece na paleta)
+e, se quiser, `ocultarBlocos`. Na publicação, passe as mesmas fontes para `conferirRascunho(..., { fontes })`.
+
 O editor usa classes do Tailwind v4 com os tokens do shadcn (`bg-card`, `text-muted-foreground`, `border-border`...).
 No CSS do sistema, inclua o pacote na busca de classes:
 

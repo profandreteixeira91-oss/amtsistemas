@@ -15,6 +15,7 @@ export type MensagemCanal =
 /** O que não vai para o cliente: só para a equipe (etiquetas/anotação) e para o estado da conversa. */
 export type EventoInterno =
   | { tipo: "etiquetas"; adicionar: string[]; remover: string[]; nota?: string }
+  | { tipo: "sistema"; fonte: string; dados: Record<string, string> }
   | { tipo: "transferir"; motivo: "bloco" | "tentativas" | "laco" }
   | { tipo: "encerrar" };
 
@@ -75,6 +76,9 @@ export function paraCanal(acoes: readonly Acao[]): ItemSaida[] {
           para: "interno",
           evento: { tipo: "etiquetas", adicionar: a.adicionar, remover: a.remover, nota: a.nota },
         });
+        break;
+      case "sistema":
+        itens.push({ para: "interno", evento: { tipo: "sistema", fonte: a.fonte, dados: a.dados } });
         break;
       case "transferir":
         itens.push({ para: "interno", evento: { tipo: "transferir", motivo: a.motivo } });

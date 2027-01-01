@@ -45,6 +45,12 @@ export function saidas(b: Bloco): Saida[] {
       return b.destino.tipo === "bloco"
         ? [{ chave: "destino", rotulo: "", destino: b.destino.bloco || undefined }]
         : [];
+    case "consulta":
+      return [
+        { chave: "proximo", rotulo: "Respondeu", destino: b.proximo },
+        { chave: "vazio", rotulo: "Nada encontrado", destino: b.vazio },
+        { chave: "sem_cadastro", rotulo: "Sem cadastro", destino: b.semCadastro },
+      ];
     case "transferir":
     case "encerrar":
       return [];
@@ -84,6 +90,11 @@ export function ligarSaida(b: Bloco, chave: string, destino: string | undefined)
       return b;
     case "ir_para":
       return chave === "destino" ? { ...b, destino: { tipo: "bloco", bloco: d ?? "" } } : b;
+    case "consulta":
+      if (chave === "proximo") return { ...b, proximo: d };
+      if (chave === "vazio") return { ...b, vazio: d };
+      if (chave === "sem_cadastro") return { ...b, semCadastro: d };
+      return b;
     case "transferir":
     case "encerrar":
       return b;
@@ -147,6 +158,7 @@ export const PALETA: readonly TipoBloco[] = [
   "etiqueta",
   "transferir",
   "ir_para",
+  "consulta",
   "encerrar",
 ];
 
@@ -208,6 +220,8 @@ export function novoBloco(tipo: TipoBloco, id: string, posicao: { x: number; y: 
       return { ...base, tipo, adicionar: [], remover: [] };
     case "ir_para":
       return { ...base, tipo, destino: { tipo: "bloco", bloco: "" } };
+    case "consulta":
+      return { ...base, tipo, fonte: "" };
     case "encerrar":
       return { ...base, tipo, texto: "Obrigado pelo contato! Se precisar, é só chamar 👋" };
   }
@@ -278,6 +292,8 @@ export function resumoBloco(b: Bloco): string {
         : b.destino.bloco
           ? `Vai para ${b.destino.bloco}`
           : "(escolha o destino)";
+    case "consulta":
+      return b.fonte ? `Consulta: ${b.fonte}` : "(escolha o que consultar)";
     case "encerrar":
       return b.texto ? corta(b.texto) : "Encerra o atendimento";
   }

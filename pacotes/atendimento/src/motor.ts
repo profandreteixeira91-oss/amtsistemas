@@ -46,8 +46,29 @@ export type Acao =
       enviarChave: boolean;
     }
   | { tipo: "etiquetas"; adicionar: string[]; remover: string[]; nota?: string }
+  /** Pedido ao sistema (ex.: registrar a aula experimental): quem chama executa; o simulador só mostra. */
+  | { tipo: "sistema"; fonte: string; dados: Record<string, string> }
   | { tipo: "transferir"; motivo: "bloco" | "tentativas" | "laco" }
   | { tipo: "encerrar" };
+
+/** Resposta de uma fonte do bloco Consulta, já com os dados de verdade (o motor não busca nada). */
+export type RespostaConsulta = {
+  /** ok: respondeu · vazio: não há nada (ex.: nenhuma mensalidade em aberto) · sem_cadastro: contato desconhecido. */
+  situacao: "ok" | "vazio" | "sem_cadastro";
+  /** O que vai para o contato (texto, PIX, mídia...) e pedidos ao sistema. */
+  acoes: Acao[];
+  /** Guardadas na conversa, para as próximas mensagens ({faixa}, {valor}...) e as Condições. */
+  variaveis?: Record<string, string>;
+};
+
+/**
+ * Resolve a fonte com os dados já carregados (síncrono, para o motor continuar puro). `null` = fonte indisponível
+ * agora: o motor chama a equipe em vez de inventar resposta.
+ */
+export type ResolverConsulta = (
+  fonte: string,
+  variaveis: Readonly<Record<string, string>>,
+) => RespostaConsulta | null;
 
 export type Entrada = {
   texto: string;
@@ -68,6 +89,8 @@ export type Contexto = {
   pix?: ConfigPix | null;
   /** Conversa parada há mais que isso recomeça do Início (padrão 12 h). */
   reiniciarAposHoras?: number;
+  /** Fontes do bloco Consulta (sem ele, o bloco chama a equipe). */
+  consultar?: ResolverConsulta;
 };
 
 export type Resultado = { acoes: Acao[]; estado: Estado };
@@ -393,6 +416,22 @@ function executar(ex: Execucao, fluxoId: string, blocoInicial: string | undefine
           blocoId = outro.fluxo.blocos.find((x) => x.tipo === "inicio")?.id;
         }
         break;
+      case "consulta": {
+        const r = b.fonte && ex.ctx.consultar ? ex.ctx.consultar(b.fonte, ex.estado.variaveis) : null;
+        if (!r) {
+          transferir(ex, "bloco", AVISO_TRANSFERENCIA);
+          return;
+        }
+        if (r.variaveis) ex.estado.variaveis = { ...ex.estado.variaveis, ...r.variaveis };
+        ex.acoes.push(...r.acoes);
+        blocoId =
+          r.situacao === "sem_cadastro" && b.semCadastro
+            ? b.semCadastro
+            : r.situacao === "vazio" && b.vazio
+              ? b.vazio
+              : b.proximo;
+        break;
+      }
       case "encerrar":
         if (b.texto?.trim()) ex.acoes.push({ tipo: "texto", texto: texto(ex, b.texto) });
         ex.acoes.push({ tipo: "encerrar" });
