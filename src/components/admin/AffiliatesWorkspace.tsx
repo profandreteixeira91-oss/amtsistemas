@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Copy,
+  FileText,
   MessageCircle,
   Plus,
   RefreshCw,
@@ -14,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { amtSupabase } from "@/integrations/amt-supabase/client";
+import { PartnerMaterialsPanel } from "@/components/admin/PartnerMaterialsPanel";
 import {
   AFFILIATE_PROFILE,
   AFFILIATE_STATUS,
@@ -105,6 +107,7 @@ export function AffiliatesWorkspace({
   const [message, setMessage] = useState("");
   const [notice, setNotice] = useState<Feedback | null>(null);
   const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<"parceiros" | "material">("parceiros");
 
   async function load() {
     try {
@@ -141,12 +144,21 @@ export function AffiliatesWorkspace({
             marque aqui.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setView((v) => (v === "material" ? "parceiros" : "material"))}
+            className="gap-2"
+          >
+            <FileText className="h-4 w-4" />
+            {view === "material" ? "Ver parceiros" : "Material de divulgação"}
+          </Button>
           <Button variant="outline" onClick={() => void load()} className="gap-2">
             <RefreshCw className="h-4 w-4" /> Atualizar
           </Button>
           <Button
             onClick={() => {
+              setView("parceiros");
               setCreating(true);
               onSelect(undefined);
             }}
@@ -171,110 +183,122 @@ export function AffiliatesWorkspace({
         </div>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-4">
-        {[
-          ["Parceiros ativos", all.filter((a) => a.status === "ativo").length],
-          ["Pedidos pendentes", all.filter((a) => a.status === "pendente").length],
-          ["Academias indicadas", all.reduce((s, a) => s + a.referrals, 0)],
-          [
-            period ? `A pagar de ${periodLabel(period)}` : "A pagar",
-            brl(toPay.reduce((s, a) => s + a.due_previous, 0)),
-          ],
-        ].map(([label, value]) => (
-          <div
-            key={String(label)}
-            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-          >
-            <p className="text-xs text-slate-500">{label}</p>
-            <p className="mt-2 text-2xl font-semibold text-slate-950">
-              {items === null ? "…" : String(value)}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrar parceiros">
-        {FILTERS.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={filter === key}
-            onClick={() => setFilter(key)}
-            className={`rounded-full border px-3 py-1.5 text-sm ${filter === key ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
-          >
-            {label}
-            {key === "pendente" && all.some((a) => a.status === "pendente")
-              ? ` (${all.filter((a) => a.status === "pendente").length})`
-              : ""}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          {items === null ? (
-            <div className="p-10 text-center text-sm text-slate-500">Carregando parceiros…</div>
-          ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">Nenhum parceiro aqui.</div>
-          ) : (
-            filtered.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => {
-                  setCreating(false);
-                  setNotice(null);
-                  onSelect(a.id);
-                }}
-                className={`block w-full border-b border-slate-100 px-4 py-3.5 text-left last:border-0 hover:bg-slate-50 ${selectedId === a.id ? "bg-blue-50/60" : ""}`}
+      {view === "material" ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <PartnerMaterialsPanel />
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-4">
+            {[
+              ["Parceiros ativos", all.filter((a) => a.status === "ativo").length],
+              ["Pedidos pendentes", all.filter((a) => a.status === "pendente").length],
+              ["Academias indicadas", all.reduce((s, a) => s + a.referrals, 0)],
+              [
+                period ? `A pagar de ${periodLabel(period)}` : "A pagar",
+                brl(toPay.reduce((s, a) => s + a.due_previous, 0)),
+              ],
+            ].map(([label, value]) => (
+              <div
+                key={String(label)}
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <p className="truncate font-medium text-slate-950">{a.name}</p>
-                  <StatusBadge status={a.status} />
-                </div>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {AFFILIATE_PROFILE[a.profile] ?? a.profile} ·{" "}
-                  {[a.city, a.state].filter(Boolean).join("/") || "—"}
+                <p className="text-xs text-slate-500">{label}</p>
+                <p className="mt-2 text-2xl font-semibold text-slate-950">
+                  {items === null ? "…" : String(value)}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  {a.status === "pendente"
-                    ? `Pedido pelo site em ${date(a.created_at)}`
-                    : `${a.referrals} academia(s) · ${a.paying} pagando · ${a.code ?? "sem código"}`}
-                </p>
-                {a.due_previous > 0 ? (
-                  <p
-                    className={`mt-1 text-xs font-semibold ${a.previous_paid ? "text-emerald-700" : "text-amber-700"}`}
-                  >
-                    {periodLabel(period)}: {brl(a.due_previous)}{" "}
-                    {a.previous_paid ? "· pago" : "· a pagar"}
-                  </p>
-                ) : null}
-              </button>
-            ))
-          )}
-        </div>
+              </div>
+            ))}
+          </div>
 
-        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          {creating ? (
-            <AffiliateForm
-              onSaved={(a, n) => {
-                setNotice(n);
-                setCreating(false);
-                void load();
-                onSelect(a.id);
-              }}
-              onCancel={() => setCreating(false)}
-            />
-          ) : selectedId ? (
-            <AffiliateDetailPanel key={selectedId} id={selectedId} onChanged={() => void load()} />
-          ) : (
-            <div className="flex min-h-64 items-center justify-center text-center text-sm text-slate-500">
-              Selecione um parceiro, ou cadastre um novo.
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filtrar parceiros">
+            {FILTERS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={filter === key}
+                onClick={() => setFilter(key)}
+                className={`rounded-full border px-3 py-1.5 text-sm ${filter === key ? "border-blue-600 bg-blue-600 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+              >
+                {label}
+                {key === "pendente" && all.some((a) => a.status === "pendente")
+                  ? ` (${all.filter((a) => a.status === "pendente").length})`
+                  : ""}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              {items === null ? (
+                <div className="p-10 text-center text-sm text-slate-500">Carregando parceiros…</div>
+              ) : filtered.length === 0 ? (
+                <div className="p-10 text-center text-sm text-slate-500">Nenhum parceiro aqui.</div>
+              ) : (
+                filtered.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => {
+                      setCreating(false);
+                      setNotice(null);
+                      onSelect(a.id);
+                    }}
+                    className={`block w-full border-b border-slate-100 px-4 py-3.5 text-left last:border-0 hover:bg-slate-50 ${selectedId === a.id ? "bg-blue-50/60" : ""}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="truncate font-medium text-slate-950">{a.name}</p>
+                      <StatusBadge status={a.status} />
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {AFFILIATE_PROFILE[a.profile] ?? a.profile} ·{" "}
+                      {[a.city, a.state].filter(Boolean).join("/") || "—"}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      {a.status === "pendente"
+                        ? `Pedido pelo site em ${date(a.created_at)}`
+                        : `${a.referrals} academia(s) · ${a.paying} pagando · ${a.code ?? "sem código"}`}
+                    </p>
+                    {a.due_previous > 0 ? (
+                      <p
+                        className={`mt-1 text-xs font-semibold ${a.previous_paid ? "text-emerald-700" : "text-amber-700"}`}
+                      >
+                        {periodLabel(period)}: {brl(a.due_previous)}{" "}
+                        {a.previous_paid ? "· pago" : "· a pagar"}
+                      </p>
+                    ) : null}
+                  </button>
+                ))
+              )}
             </div>
-          )}
-        </div>
-      </div>
+
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              {creating ? (
+                <AffiliateForm
+                  onSaved={(a, n) => {
+                    setNotice(n);
+                    setCreating(false);
+                    void load();
+                    onSelect(a.id);
+                  }}
+                  onCancel={() => setCreating(false)}
+                />
+              ) : selectedId ? (
+                <AffiliateDetailPanel
+                  key={selectedId}
+                  id={selectedId}
+                  onChanged={() => void load()}
+                />
+              ) : (
+                <div className="flex min-h-64 items-center justify-center text-center text-sm text-slate-500">
+                  Selecione um parceiro, ou cadastre um novo.
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }
