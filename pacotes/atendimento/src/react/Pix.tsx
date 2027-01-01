@@ -1,27 +1,25 @@
 // Chave PIX da empresa (uma para todos os blocos PIX) e a prévia do que o cliente recebe.
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { useServerFn } from "@tanstack/react-start";
 import { Copy, Loader2 } from "lucide-react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { useAdaptador } from "./adaptador.tsx";
+import { Button } from "./ui/button.tsx";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+} from "./ui/dialog.tsx";
+import { Input } from "./ui/input.tsx";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Campo } from "@/components/atendimento/atd-ui";
-import { atdSalvarPix } from "@/lib/atendimento/fluxos.functions";
+} from "./ui/select.tsx";
+import { Campo } from "./ui/campo.tsx";
 import {
   ROTULO_CHAVE,
   TIPOS_CHAVE,
@@ -30,7 +28,7 @@ import {
   validarConfigPix,
   type ConfigPix,
   type TipoChave,
-} from "@/lib/atendimento/pix";
+} from "../pix.ts";
 
 export function DialogoPix({
   aberto,
@@ -43,7 +41,7 @@ export function DialogoPix({
   atual: ConfigPix | null;
   onSalvo: (c: ConfigPix | null) => void;
 }) {
-  const salvarPix = useServerFn(atdSalvarPix);
+  const { salvarPix, avisar } = useAdaptador();
   const [form, setForm] = useState<ConfigPix>(
     atual ?? { tipoChave: "cnpj", chave: "", nome: "", cidade: "" },
   );
@@ -56,16 +54,16 @@ export function DialogoPix({
   async function salvar(pix: ConfigPix | null) {
     setSalvando(true);
     try {
-      const r = await salvarPix({ data: { pix } });
+      const r = await salvarPix(pix);
       if (!r.ok) {
-        toast.error(r.erro);
+        avisar.erro(r.erro);
         return;
       }
       onSalvo(pix);
       onAberto(false);
-      toast.success(pix ? "Chave PIX salva." : "Chave PIX apagada.");
+      avisar.sucesso(pix ? "Chave PIX salva." : "Chave PIX apagada.");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não consegui salvar agora.");
+      avisar.erro(e instanceof Error ? e.message : "Não consegui salvar agora.");
     } finally {
       setSalvando(false);
     }
@@ -170,6 +168,7 @@ export function PreviaPix({
   copiaECola: boolean;
   chave: boolean;
 }) {
+  const { avisar } = useAdaptador();
   const gerado = gerarPix(config, { valorCentavos, descricao });
   const [imagem, setImagem] = useState<string | null>(null);
   useEffect(() => {
@@ -206,7 +205,7 @@ export function PreviaPix({
             className="h-7 w-7"
             aria-label="Copiar o copia e cola"
             onClick={() =>
-              navigator.clipboard.writeText(gerado.copiaECola).then(() => toast.success("Copiado."))
+              navigator.clipboard.writeText(gerado.copiaECola).then(() => avisar.sucesso("Copiado."))
             }
           >
             <Copy className="h-3.5 w-3.5" />

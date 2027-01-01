@@ -3,26 +3,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Bot, Headset, MapPin, RotateCcw, Send, Tag, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "./ui/button.tsx";
+import { Input } from "./ui/input.tsx";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import type { Fluxo } from "@/lib/atendimento/fluxo";
-import type { GradeHorario } from "@/lib/atendimento/horario";
+} from "./ui/select.tsx";
+import type { Fluxo } from "../fluxo.ts";
+import type { GradeHorario } from "../horario.ts";
 import {
   proximoPasso,
   type Contexto,
   type Estado,
   type FluxoPublicado,
-} from "@/lib/atendimento/motor";
-import type { ConfigPix } from "@/lib/atendimento/pix";
-import { paraCanal, type EventoInterno, type MensagemCanal } from "@/lib/atendimento/saida";
-import { cn } from "@/lib/utils";
+} from "../motor.ts";
+import type { ConfigPix } from "../pix.ts";
+import { paraCanal, type EventoInterno, type MensagemCanal } from "../saida.ts";
+import { cn } from "./ui/utils.ts";
 
 type Linha =
   | { id: number; de: "cliente"; texto: string }

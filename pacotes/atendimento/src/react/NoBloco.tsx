@@ -2,10 +2,10 @@
 import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { AlertCircle, AlertTriangle } from "lucide-react";
-import { NOMES_BLOCOS, type Bloco } from "@/lib/atendimento/fluxo";
-import { resumoBloco, saidas } from "@/lib/atendimento/grafo";
-import { cn } from "@/lib/utils";
-import { VISUAL_BLOCOS } from "./blocos-visual";
+import { NOMES_BLOCOS, type Bloco } from "../fluxo.ts";
+import { resumoBloco, saidas } from "../grafo.ts";
+import { cn } from "./ui/utils.ts";
+import { VISUAL_BLOCOS } from "./blocos-visual.ts";
 
 export type DadosNo = {
   bloco: Bloco;

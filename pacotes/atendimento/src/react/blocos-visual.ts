@@ -13,7 +13,7 @@ import {
   Tag,
   type LucideIcon,
 } from "lucide-react";
-import type { TipoBloco } from "@/lib/atendimento/fluxo";
+import type { TipoBloco } from "../fluxo.ts";
 
 export type VisualBloco = {
   icone: LucideIcon;

@@ -1,6 +1,5 @@
 // Painel de edição do bloco selecionado. Cada mudança vira um bloco novo (`onMudar`); o editor salva sozinho.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
 import {
   ArrowDown,
   ArrowUp,
@@ -12,19 +11,19 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { useAdaptador } from "./adaptador.tsx";
+import { Button } from "./ui/button.tsx";
+import { Checkbox } from "./ui/checkbox.tsx";
+import { Input } from "./ui/input.tsx";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { Campo } from "@/components/atendimento/atd-ui";
+} from "./ui/select.tsx";
+import { Textarea } from "./ui/textarea.tsx";
+import { Campo } from "./ui/campo.tsx";
 import {
   NOMES_BLOCOS,
   OPERADORES,
@@ -32,11 +31,11 @@ import {
   type Bloco,
   type BlocoDe,
   type Problema,
-} from "@/lib/atendimento/fluxo";
-import { centavosDeTexto, type ConfigPix } from "@/lib/atendimento/pix";
-import { ACEITA_MIDIA, enviarMidia } from "./midia";
-import { PreviaPix } from "./Pix";
-import { VISUAL_BLOCOS } from "./blocos-visual";
+} from "../fluxo.ts";
+import { centavosDeTexto, type ConfigPix } from "../pix.ts";
+import { ACEITA_MIDIA } from "../midia.ts";
+import { PreviaPix } from "./Pix.tsx";
+import { VISUAL_BLOCOS } from "./blocos-visual.ts";
 
 const NOMES_VALIDACAO: Record<(typeof VALIDACOES)[number], string> = {
   texto: "Texto livre",
@@ -152,9 +151,7 @@ function Campos(props: Props) {
             considera que está sempre aberto. Ligue as saídas <strong>Aberto</strong> e{" "}
             <strong>Fechado</strong> no desenho.
           </p>
-          <Button asChild size="sm" variant="outline">
-            <Link to="/atendimento/horario">Configurar o horário</Link>
-          </Button>
+          <LinkHorario />
           <p className="text-xs">O rascunho já fica salvo; volte depois pelo menu Fluxos.</p>
         </div>
       );
@@ -338,6 +335,15 @@ const nomeVariavel = (t: string) =>
 
 // ---------- por tipo ----------
 
+function LinkHorario() {
+  const { Link, rotas } = useAdaptador();
+  return (
+    <Button asChild size="sm" variant="outline">
+      <Link to={rotas.horario}>Configurar o horário</Link>
+    </Button>
+  );
+}
+
 function CamposInicio({
   bloco,
   onMudar,
@@ -378,6 +384,7 @@ function CamposMensagem({
   onMudar: (b: Bloco) => void;
   empresaId: string;
 }) {
+  const { enviarMidia, avisar } = useAdaptador();
   const entrada = useRef<HTMLInputElement>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -385,10 +392,10 @@ function CamposMensagem({
     if (!arquivo) return;
     setEnviando(true);
     try {
-      const midia = await enviarMidia(empresaId, arquivo);
+      const midia = await enviarMidia(arquivo);
       onMudar({ ...bloco, midia });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não consegui enviar o arquivo.");
+      avisar.erro(e instanceof Error ? e.message : "Não consegui enviar o arquivo.");
     } finally {
       setEnviando(false);
       if (entrada.current) entrada.current.value = "";

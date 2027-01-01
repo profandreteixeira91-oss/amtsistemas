@@ -1,0 +1,55 @@
+/* @amtsistemas/atendimento — editor de fluxo (React Flow): setas suaves, destaque âmbar; claro por padrão, escuro
+   com .dark num ancestral. Usa os tokens do shadcn (--primary, --border, --muted, --foreground). */
+.atd-fluxo {
+  --atd-fluxo-superficie: oklch(1 0 0 / 0.94);
+  --atd-fluxo-sombra: 0 10px 30px -14px oklch(0.25 0.03 260 / 0.28);
+  --xy-background-color: transparent;
+  --xy-edge-stroke: oklch(0.45 0.015 260 / 0.38);
+  --xy-edge-stroke-width: 1.6;
+  --xy-edge-stroke-selected: var(--primary);
+  --xy-connectionline-stroke: var(--primary);
+  --xy-connectionline-stroke-width: 2;
+  --xy-attribution-background-color: transparent;
+  --xy-minimap-background-color: var(--atd-fluxo-superficie);
+  --xy-minimap-mask-background-color: oklch(0.6 0.01 260 / 0.18);
+  --xy-minimap-mask-stroke-color: oklch(0.72 0.16 70 / 0.7);
+  --xy-minimap-mask-stroke-width: 2;
+  --xy-controls-button-background-color: var(--atd-fluxo-superficie);
+  --xy-controls-button-background-color-hover: var(--muted);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-color-hover: oklch(0.55 0.15 60);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-box-shadow: var(--atd-fluxo-sombra);
+  --xy-selection-background-color: oklch(0.78 0.16 75 / 0.08);
+  --xy-selection-border: 1px dashed oklch(0.72 0.16 70 / 0.7);
+}
+.dark .atd-fluxo {
+  --atd-fluxo-superficie: oklch(0.19 0.006 260 / 0.92);
+  --atd-fluxo-sombra: 0 10px 30px -12px oklch(0 0 0 / 0.7);
+  --xy-edge-stroke: oklch(1 0 0 / 0.22);
+  --xy-minimap-mask-background-color: oklch(0.12 0.005 260 / 0.65);
+  --xy-minimap-mask-stroke-color: oklch(0.78 0.16 75 / 0.6);
+  --xy-controls-button-color-hover: var(--primary);
+}
+.atd-fluxo .react-flow__controls {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border);
+}
+.atd-fluxo .react-flow__controls-button {
+  width: 32px;
+  height: 32px;
+}
+.atd-fluxo .react-flow__minimap {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border);
+  box-shadow: var(--atd-fluxo-sombra);
+}
+.atd-fluxo .react-flow__edge.selected .react-flow__edge-path,
+.atd-fluxo .react-flow__edge:focus .react-flow__edge-path {
+  filter: drop-shadow(0 0 4px oklch(0.78 0.16 75 / 0.6));
+}
+.atd-fluxo .react-flow__node.dragging > div {
+  cursor: grabbing;
+}
