@@ -27,6 +27,10 @@
 
 ## Visitas do site (/admin › Visitas)
 
+- Dois sites na mesma tela (`src/lib/admin/visit-sites.ts`): AMT Sistemas (banco deste projeto) e AMT Dojo Manager
+  (banco do Dojo, pela Edge Function `platform-overview` de lá, ações `visits_report`/`visits_recent`; páginas nomeadas
+  por padrão do endereço em `src/lib/dojo-pages.ts`, quem decide o que conta é o `isFunnelPath` do Dojo). No Dojo o
+  visitante é a sessão da aba e os nomes de origem vêm de `dojo_funnel_source` (minúsculas, `dojoSourceLabel`).
 - O `VisitTracker` conta só visita de pessoa (a mesma regra do `DojoVisitTracker` do Dojo Manager, 02/01/2027): a
   página vista espera o 1º gesto (toque, clique, tecla ou roda do mouse; mousemove não, o Chrome dispara um sozinho) e
   manda `gesture: true`, que `recordVisit` exige (`sem-gesto`). Leitor de link (Meta, WhatsApp) abre a página com

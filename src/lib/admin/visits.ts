@@ -1,9 +1,10 @@
 import { amtSupabase } from "@/integrations/amt-supabase/client";
-import { AREA_LABEL, areaFilter, sitePageName, type SiteArea } from "@/lib/site-pages";
+import { DOJO_OVERVIEW_URL, type VisitSite } from "@/lib/admin/visit-sites";
 
-// Visitas do site (/admin › Visitas): relatório agregado do período (função site_visits_report_v2, com filtros) e as
-// visitas das últimas 24 horas. A coleta fica em src/components/site/VisitTracker.tsx + /api/public/visita e as
-// páginas contadas em src/lib/site-pages.ts.
+// Visitas do site (/admin › Visitas): relatório agregado do período, com filtros, e as visitas das últimas 24 horas,
+// de cada site de visit-sites.ts. AMT Sistemas: função site_visits_report_v2 e tabela site_visits deste projeto
+// (coleta em src/components/site/VisitTracker.tsx, páginas em src/lib/site-pages.ts). Dojo Manager: Edge Function
+// platform-overview do Dojo (ações visits_report e visits_recent), com os mesmos campos.
 
 export type VisitRow = {
   label: string;
@@ -41,7 +42,7 @@ export type DeviceKind = "mobile" | "tablet" | "desktop";
 /** Filtros que valem para o relatório todo. */
 export type VisitFilters = {
   page?: string;
-  area?: SiteArea;
+  area?: string;
   source?: string;
   device?: DeviceKind;
 };
@@ -51,10 +52,12 @@ export type RecentVisit = {
   created_at: string;
   path: string;
   entry: boolean;
-  referrer_host: string | null;
-  utm_source: string | null;
-  utm_medium: string | null;
+  referrer_host?: string | null;
+  utm_source?: string | null;
+  utm_medium?: string | null;
   utm_campaign: string | null;
+  /** Origem já nomeada pelo banco (Dojo); sem ela, vem da campanha ou do site de onde veio. */
+  origin?: string | null;
   device: DeviceKind;
   browser: string | null;
   os: string | null;
@@ -66,28 +69,62 @@ export type RecentVisit = {
 
 export const TIME_ZONE = "America/Sao_Paulo";
 
+/** Chama a Edge Function do Dojo com a sessão do Control Center. */
+async function dojoAction<T>(body: Record<string, unknown>): Promise<T> {
+  const { data } = await amtSupabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sessão expirada. Entre novamente.");
+  const response = await fetch(DOJO_OVERVIEW_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const result = (await response.json().catch(() => null)) as T | null;
+  if (!response.ok || !result)
+    throw new Error("Não foi possível carregar as visitas do Dojo Manager.");
+  return result;
+}
+
 export async function loadVisitsReport(
+  site: VisitSite,
   from: string,
   to: string,
   filters: VisitFilters,
 ): Promise<VisitsReport> {
-  const area = filters.area ? areaFilter(filters.area) : null;
-  const { data, error } = await amtSupabase.rpc("site_visits_report_v2", {
-    p_from: from,
-    p_to: to,
-    p_paths: filters.page ? [filters.page] : (area?.paths ?? null),
-    p_prefixes: filters.page ? null : (area?.prefixes ?? null),
-    p_source: filters.source ?? null,
-    p_device: filters.device ?? null,
-  });
-  const report = data as VisitsReport | null;
-  if (error || !report || !Array.isArray(report.series) || !report.totals)
+  const area = filters.area ? site.areaFilter(filters.area) : null;
+  const args = {
+    from,
+    to,
+    paths: filters.page ? [filters.page] : area?.paths.length ? area.paths : null,
+    prefixes: filters.page ? null : area?.prefixes.length ? area.prefixes : null,
+    source: filters.source ?? null,
+    device: filters.device ?? null,
+  };
+  let report: VisitsReport | null;
+  if (site.id === "dojo") {
+    report = await dojoAction<VisitsReport>({ action: "visits_report", ...args });
+  } else {
+    const { data, error } = await amtSupabase.rpc("site_visits_report_v2", {
+      p_from: args.from,
+      p_to: args.to,
+      p_paths: args.paths,
+      p_prefixes: args.prefixes,
+      p_source: args.source,
+      p_device: args.device,
+    });
+    report = error ? null : (data as VisitsReport | null);
+  }
+  if (!report || !Array.isArray(report.series) || !report.totals)
     throw new Error("Não foi possível carregar as visitas.");
   return report;
 }
 
 /** Páginas vistas nas últimas 24 horas (as visitas recentes, agrupadas por visitante). */
-export async function loadRecentVisits(): Promise<RecentVisit[]> {
+export async function loadRecentVisits(site: VisitSite): Promise<RecentVisit[]> {
+  if (site.id === "dojo") {
+    const result = await dojoAction<{ visits?: RecentVisit[] }>({ action: "visits_recent" });
+    return result.visits ?? [];
+  }
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { data, error } = await amtSupabase
     .from("site_visits")
@@ -116,7 +153,7 @@ export type Journey = {
 };
 
 /** Junta as páginas por visitante (o código muda todo dia, então cada grupo é a visita do dia). */
-export function groupJourneys(rows: RecentVisit[], limit = 40): Journey[] {
+export function groupJourneys(rows: RecentVisit[], site: VisitSite, limit = 40): Journey[] {
   const map = new Map<string, RecentVisit[]>();
   for (const row of rows) {
     const list = map.get(row.visitor_hash);
@@ -132,7 +169,11 @@ export function groupJourneys(rows: RecentVisit[], limit = 40): Journey[] {
       visitor,
       first: ordered[0].created_at,
       last: ordered[ordered.length - 1].created_at,
-      origin: entry ? originName(entry.utm_source, entry.referrer_host) : "Direto",
+      origin: !entry
+        ? "Direto"
+        : entry.origin != null
+          ? site.sourceLabel(entry.origin)
+          : originName(entry.utm_source ?? null, entry.referrer_host ?? null),
       campaign: entry?.utm_campaign ?? null,
       device: first.device,
       browser: first.browser,
@@ -163,15 +204,6 @@ export function originName(utmSource: string | null, referrerHost: string | null
   const v = utmSource?.trim().toLowerCase() || referrerHost?.trim().toLowerCase() || "";
   if (!v) return "Direto";
   return ORIGINS.find(([re]) => re.test(v))?.[1] ?? v;
-}
-
-/** Nome amigável da página ("/optione" -> "AMT OptiOne · apresentação"). */
-export function pageName(path: string): string {
-  return sitePageName(path);
-}
-
-export function areaName(area: SiteArea): string {
-  return AREA_LABEL[area];
 }
 
 export const DEVICE_LABEL: Record<string, string> = {

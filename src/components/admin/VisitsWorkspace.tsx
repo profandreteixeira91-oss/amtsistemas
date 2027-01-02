@@ -16,7 +16,6 @@ import { timeAgo } from "@/lib/admin/monitor";
 import {
   DEVICE_LABEL,
   addDays,
-  areaName,
   change,
   countryName,
   daysBetween,
@@ -27,7 +26,6 @@ import {
   groupJourneys,
   loadRecentVisits,
   loadVisitsReport,
-  pageName,
   percent,
   toCsv,
   todaySP,
@@ -39,11 +37,12 @@ import {
   type VisitRow,
   type VisitsReport,
 } from "@/lib/admin/visits";
-import { AREAS, sitePageArea, type SiteArea } from "@/lib/site-pages";
+import { VISIT_SITES, VISIT_SITE_IDS, type VisitSiteId } from "@/lib/admin/visit-sites";
 
-// Visitas do site: quantas pessoas viram amtsistemas.com.br (todas as páginas públicas, src/lib/site-pages.ts), de onde
-// vieram, o que leram, em que aparelho e quando. Filtros no topo valem para o relatório todo; clicar numa linha filtra
-// por ela. Contagem própria, sem cookies nem IP, só de pessoas (src/components/site/VisitTracker.tsx).
+// Visitas do site: quantas pessoas viram cada site da AMT (AMT Sistemas e AMT Dojo Manager, src/lib/admin/visit-sites.ts),
+// de onde vieram, o que leram, em que aparelho e quando. Filtros no topo valem para o relatório todo; clicar numa
+// linha filtra por ela. Contagem própria, sem cookies nem IP, só de pessoas (o contador de cada site espera o primeiro
+// gesto de quem está na página).
 
 type Preset = "today" | "yesterday" | "7" | "30" | "90" | "custom";
 type Tab = "overview" | "pages" | "sources" | "audience" | "recent";
@@ -68,6 +67,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
 const REFRESH_MS = 60000;
 const RECENT_REFRESH_MS = 30000;
 const PRESET_KEY = "amt-admin-visitas-periodo-v2";
+const SITE_KEY = "amt-admin-visitas-site";
 const MAX_DAYS = 400;
 const WEEKDAYS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
@@ -544,7 +544,7 @@ function FilterChip({ label, onClear }: { label: string; onClear: () => void }) 
   );
 }
 
-function JourneyCard({ j }: { j: Journey }) {
+function JourneyCard({ j, pageName }: { j: Journey; pageName: (path: string) => string }) {
   return (
     <li className="rounded-lg border border-slate-200 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -583,6 +583,7 @@ function JourneyCard({ j }: { j: Journey }) {
 // ---------- tela ----------
 
 export function VisitsWorkspace() {
+  const [siteId, setSiteId] = useState<VisitSiteId>("amtsistemas");
   const [preset, setPreset] = useState<Preset>("7");
   const [custom, setCustom] = useState<{ from: string; to: string }>(() => {
     const t = todaySP();
@@ -601,42 +602,56 @@ export function VisitsWorkspace() {
     try {
       const saved = localStorage.getItem(PRESET_KEY) as Preset | null;
       if (saved && PRESETS.some((p) => p.id === saved) && saved !== "custom") setPreset(saved);
+      const savedSite = localStorage.getItem(SITE_KEY) as VisitSiteId | null;
+      if (savedSite && VISIT_SITE_IDS.includes(savedSite)) setSiteId(savedSite);
     } catch {
       // sem armazenamento: 7 dias
     }
   }, []);
 
+  const site = VISIT_SITES[siteId];
+  const pageName = site.pageName;
+  const areaName = site.areaLabel;
+  const sitePageArea = site.pageArea;
+  const sourceName = site.sourceLabel;
   const today = todaySP();
   const range = presetRange(preset, today) ?? custom;
   const days = daysBetween(range.from, range.to);
   const against = previousLabel(preset, days);
 
-  const refresh = useCallback(async (from: string, to: string, f: VisitFilters) => {
-    const id = ++requestId.current;
-    setLoading(true);
-    try {
-      const r = await loadVisitsReport(from, to, f);
-      if (id !== requestId.current) return;
-      setReport(r);
-      setMessage("");
-    } catch (error) {
-      if (id === requestId.current) setMessage((error as Error).message);
-    } finally {
-      if (id === requestId.current) setLoading(false);
-    }
-  }, []);
+  const refresh = useCallback(
+    async (id0: VisitSiteId, from: string, to: string, f: VisitFilters) => {
+      const id = ++requestId.current;
+      setLoading(true);
+      try {
+        const r = await loadVisitsReport(VISIT_SITES[id0], from, to, f);
+        if (id !== requestId.current) return;
+        setReport(r);
+        setMessage("");
+      } catch (error) {
+        if (id === requestId.current) setMessage((error as Error).message);
+      } finally {
+        if (id === requestId.current) setLoading(false);
+      }
+    },
+    [],
+  );
 
   const filterKey = JSON.stringify(filters);
   useEffect(() => {
     const f = JSON.parse(filterKey) as VisitFilters;
-    void refresh(range.from, range.to, f);
-    const timer = window.setInterval(() => void refresh(range.from, range.to, f), REFRESH_MS);
+    void refresh(siteId, range.from, range.to, f);
+    const timer = window.setInterval(
+      () => void refresh(siteId, range.from, range.to, f),
+      REFRESH_MS,
+    );
     return () => window.clearInterval(timer);
-  }, [range.from, range.to, filterKey, refresh]);
+  }, [siteId, range.from, range.to, filterKey, refresh]);
 
-  const refreshRecent = useCallback(async () => {
+  const refreshRecent = useCallback(async (id0: VisitSiteId) => {
     try {
-      setJourneys(groupJourneys(await loadRecentVisits()));
+      const s0 = VISIT_SITES[id0];
+      setJourneys(groupJourneys(await loadRecentVisits(s0), s0));
     } catch (error) {
       setMessage((error as Error).message);
     }
@@ -644,10 +659,24 @@ export function VisitsWorkspace() {
 
   useEffect(() => {
     if (tab !== "recent") return;
-    void refreshRecent();
-    const timer = window.setInterval(() => void refreshRecent(), RECENT_REFRESH_MS);
+    void refreshRecent(siteId);
+    const timer = window.setInterval(() => void refreshRecent(siteId), RECENT_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [tab, refreshRecent]);
+  }, [tab, siteId, refreshRecent]);
+
+  function chooseSite(id: VisitSiteId) {
+    if (id === siteId) return;
+    setSiteId(id);
+    setFilters({});
+    setReport(null);
+    setJourneys(null);
+    setPageSearch("");
+    try {
+      localStorage.setItem(SITE_KEY, id);
+    } catch {
+      // só nesta visita
+    }
+  }
 
   function choosePreset(id: Preset) {
     setPreset(id);
@@ -672,7 +701,7 @@ export function VisitsWorkspace() {
   }
 
   const pickPage = (path: string) => setFilters((f) => ({ ...f, page: path, area: undefined }));
-  const pickArea = (area: SiteArea) => setFilters((f) => ({ ...f, area, page: undefined }));
+  const pickArea = (area: string) => setFilters((f) => ({ ...f, area, page: undefined }));
   const pickSource = (source: string) => setFilters((f) => ({ ...f, source }));
   const pickDevice = (device: string) =>
     setFilters((f) => ({ ...f, device: device as DeviceKind }));
@@ -687,7 +716,7 @@ export function VisitsWorkspace() {
   const prevBounceRate = p ? percent(p.bounces, p.visitors) : null;
 
   const areaRows = useMemo(() => {
-    const map = new Map<SiteArea, { views: number; entries: number }>();
+    const map = new Map<string, { views: number; entries: number }>();
     for (const row of current?.pages ?? []) {
       const area = sitePageArea(row.label);
       if (!area) continue;
@@ -696,15 +725,15 @@ export function VisitsWorkspace() {
       acc.entries += row.entries ?? 0;
       map.set(area, acc);
     }
-    return AREAS.filter((a) => map.has(a)).map((a) => ({ area: a, ...map.get(a)! }));
-  }, [current]);
+    return site.areas.filter((a) => map.has(a.id)).map((a) => ({ area: a.id, ...map.get(a.id)! }));
+  }, [current, site, sitePageArea]);
 
   const pageRows = useMemo(() => {
     const q = pageSearch.trim().toLowerCase();
     return (current?.pages ?? []).filter(
       (r) => !q || pageName(r.label).toLowerCase().includes(q) || r.label.includes(q),
     );
-  }, [current, pageSearch]);
+  }, [current, pageSearch, pageName]);
 
   const fileTag = `${range.from}_a_${range.to}`;
   const hasFilters = Boolean(filters.page || filters.area || filters.source || filters.device);
@@ -767,7 +796,7 @@ export function VisitsWorkspace() {
   ];
 
   const sourceColumns: Column<VisitRow>[] = [
-    { key: "name", label: "Origem", value: (r) => r.label, numeric: false },
+    { key: "name", label: "Origem", value: (r) => sourceName(r.label), numeric: false },
     {
       key: "visitors",
       label: "Visitantes",
@@ -845,9 +874,26 @@ export function VisitsWorkspace() {
     <section className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
+          <div
+            className="mb-3 inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm"
+            role="group"
+            aria-label="Site"
+          >
+            {VISIT_SITE_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => chooseSite(id)}
+                aria-pressed={siteId === id}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${siteId === id ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-950"}`}
+              >
+                {VISIT_SITES[id].label}
+              </button>
+            ))}
+          </div>
           <h2 className="text-lg font-semibold text-slate-950">Visitas do site</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Todas as páginas públicas de amtsistemas.com.br, só visitas de pessoas.{" "}
+            Todas as páginas públicas de {site.domain}, só visitas de pessoas.{" "}
             {formatDay(range.from)}
             {range.from !== range.to ? ` a ${formatDay(range.to)}` : ""}
           </p>
@@ -872,8 +918,8 @@ export function VisitsWorkspace() {
             variant="outline"
             size="sm"
             onClick={() => {
-              void refresh(range.from, range.to, filters);
-              if (tab === "recent") void refreshRecent();
+              void refresh(siteId, range.from, range.to, filters);
+              if (tab === "recent") void refreshRecent(siteId);
             }}
             disabled={loading}
             className="gap-2"
@@ -933,15 +979,15 @@ export function VisitsWorkspace() {
             value={filters.area ?? ""}
             onChange={(e) =>
               e.target.value
-                ? pickArea(e.target.value as SiteArea)
+                ? pickArea(e.target.value)
                 : setFilters((f) => ({ ...f, area: undefined }))
             }
             className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700"
           >
             <option value="">Todas as áreas</option>
-            {AREAS.map((a) => (
-              <option key={a} value={a}>
-                {areaName(a)}
+            {site.areas.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.label}
               </option>
             ))}
           </select>
@@ -981,7 +1027,7 @@ export function VisitsWorkspace() {
             )}
             {filters.source && (
               <FilterChip
-                label={`Origem: ${filters.source}`}
+                label={`Origem: ${sourceName(filters.source)}`}
                 onClear={() => setFilters((f) => ({ ...f, source: undefined }))}
               />
             )}
@@ -1012,7 +1058,7 @@ export function VisitsWorkspace() {
         <Kpi
           label="Visitantes"
           value={t ? formatNumber(t.visitors) : "—"}
-          hint="Pessoas diferentes; a mesma pessoa conta uma vez por dia"
+          hint={`Pessoas diferentes: ${site.visitorRule}`}
           delta={t && p ? change(t.visitors, p.visitors) : null}
           against={against}
         />
@@ -1150,6 +1196,7 @@ export function VisitsWorkspace() {
                 rows={current.sources}
                 metric="visitors"
                 metricLabel="Visitantes"
+                format={sourceName}
                 onPick={pickSource}
                 active={filters.source}
                 limit={8}
@@ -1213,7 +1260,7 @@ export function VisitsWorkspace() {
                 <CsvButton
                   onClick={() =>
                     downloadCsv(
-                      `visitas-paginas_${fileTag}.csv`,
+                      `visitas-${siteId}-paginas_${fileTag}.csv`,
                       toCsv(
                         [
                           "Página",
@@ -1263,7 +1310,7 @@ export function VisitsWorkspace() {
               <CsvButton
                 onClick={() =>
                   downloadCsv(
-                    `visitas-origens_${fileTag}.csv`,
+                    `visitas-${siteId}-origens_${fileTag}.csv`,
                     toCsv(
                       [
                         "Origem",
@@ -1273,7 +1320,7 @@ export function VisitsWorkspace() {
                         "Saíram sem navegar (%)",
                       ],
                       current.sources.map((r) => [
-                        r.label,
+                        sourceName(r.label),
                         r.visitors,
                         r.entries ?? 0,
                         r.views,
@@ -1300,7 +1347,7 @@ export function VisitsWorkspace() {
               <CsvButton
                 onClick={() =>
                   downloadCsv(
-                    `visitas-campanhas_${fileTag}.csv`,
+                    `visitas-${siteId}-campanhas_${fileTag}.csv`,
                     toCsv(
                       ["Campanha · origem · mídia", "Chegadas", "Visitantes"],
                       current.campaigns.map((r) => [r.label, r.entries ?? 0, r.visitors]),
@@ -1373,7 +1420,7 @@ export function VisitsWorkspace() {
           ) : (
             <ul className="space-y-2">
               {journeys.map((j) => (
-                <JourneyCard key={j.visitor} j={j} />
+                <JourneyCard key={j.visitor} j={j} pageName={pageName} />
               ))}
             </ul>
           )}
@@ -1381,12 +1428,9 @@ export function VisitsWorkspace() {
       )}
 
       <p className="text-xs leading-relaxed text-slate-500">
-        Contagem própria, sem cookies e sem guardar IP: cada visitante vira um código que muda todo
-        dia, então a mesma pessoa conta uma vez por dia. Só conta quem mexe na página (toque,
-        clique, tecla ou rolagem): robôs, buscadores e leitores de link das redes sociais ficam de
-        fora, e os navegadores onde alguém entrou neste Control Center também não contam. Ficam fora
-        as áreas com login, o portal do cliente e o widget de suporte. Visitas com mais de 13 meses
-        são apagadas.
+        {siteId === "dojo"
+          ? `Contagem própria do Dojo Manager, sem cookies e sem guardar IP: ${site.visitorRule}. Só conta quem mexe na página (toque, clique, tecla ou rolagem): robôs, buscadores e leitores de link das redes sociais ficam de fora. Navegador, sistema e cidade aparecem nas visitas a partir de 02/01/2027. O funil até o cadastro e a assinatura fica em Sistemas › Dojo Manager.`
+          : `Contagem própria, sem cookies e sem guardar IP: ${site.visitorRule}. Só conta quem mexe na página (toque, clique, tecla ou rolagem): robôs, buscadores e leitores de link das redes sociais ficam de fora, e os navegadores onde alguém entrou neste Control Center também não contam. Ficam fora as áreas com login, o portal do cliente e o widget de suporte. Visitas com mais de 13 meses são apagadas.`}
       </p>
     </section>
   );
