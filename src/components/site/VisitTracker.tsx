@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 import { useRouterState } from "@tanstack/react-router";
 
-import { SITE_HOST, SITE_WWW_HOST, isPublicSeoPath } from "@/lib/seo";
+import { SITE_HOST, SITE_WWW_HOST } from "@/lib/seo";
+import { sitePage } from "@/lib/site-pages";
 
-// Conta as visitas das páginas públicas (relatório em /admin › Visitas): avisa /api/public/visita a cada página
-// vista, inclusive nas trocas de página sem recarregar. Sem cookies e sem dados pessoais; navegadores onde alguém
+// Conta as visitas das páginas públicas do site inteiro (catálogo em src/lib/site-pages.ts; relatório em /admin ›
+// Visitas): avisa /api/public/visita a cada página vista, inclusive nas trocas de página sem recarregar. Sem cookies e sem dados pessoais; navegadores onde alguém
 // entrou no Control Center não contam (marca salva pelo AdminShell).
 //
 // Só conta visita de pessoa (a mesma regra do contador do Dojo Manager, DojoVisitTracker): a página vista fica na fila
@@ -100,14 +101,15 @@ export function VisitTracker() {
   useEffect(() => {
     const host = window.location.hostname;
     if (host !== SITE_HOST && host !== SITE_WWW_HOST) return;
-    if (!isPublicSeoPath(pathname) || pathname === lastPath) return;
+    const page = sitePage(pathname);
+    if (!page || page.path === lastPath) return;
     try {
       if (localStorage.getItem(IGNORE_VISITS_KEY) === "1") return;
     } catch {
       // sem armazenamento: conta normalmente
     }
     if (navigator.webdriver) return;
-    lastPath = pathname;
+    lastPath = page.path;
     if (firstView) {
       // Primeira página desta carga: a origem (UTM, site de onde veio) é lida agora, antes de a navegação trocar o
       // endereço, e vai junto quando a pessoa fizer o primeiro gesto.
@@ -115,10 +117,10 @@ export function VisitTracker() {
       landing = readLanding();
     }
     if (knownHuman()) {
-      send(pathname);
+      send(page.path);
       return;
     }
-    pending.push(pathname);
+    pending.push(page.path);
     waitForGesture();
   }, [pathname]);
 

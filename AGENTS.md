@@ -32,6 +32,13 @@
   manda `gesture: true`, que `recordVisit` exige (`sem-gesto`). Leitor de link (Meta, WhatsApp) abre a página com
   navegador comum e não gesticula: as "visitas" do Facebook de 28/12 e 02/01 vieram de Prineville e Dublin (centros de
   dados da Meta). A origem (UTM, site) é lida quando a página abre e vai na 1ª visita enviada.
+- Páginas contadas (o site inteiro, decisão do dono em 02/01/2027): só as de `SITE_PAGES` em `src/lib/site-pages.ts`
+  (nome e área de cada uma no relatório, mais `/lp/<slug>`), usado pelo contador, por `recordVisit` e pela tela. Fora:
+  áreas com login, portal do cliente (o endereço leva o código), widget de suporte e testes. Página pública nova entra
+  em `SITE_PAGES`.
+- Relatório: `site_visits_report_v2` (período livre, filtros de página/área, origem e aparelho que valem para tudo,
+  rejeição, mapa dia × hora); a "visita" é o visitante no dia, com a origem da 1ª chegada. Os nomes de origem saem de
+  `site_visit_source` no banco e de `originName` (`lib/admin/visits.ts`) na tela: mudou um, mude o outro.
 
 ## AMT Assist (chatbot de atendimento, `/atendimento`)
 

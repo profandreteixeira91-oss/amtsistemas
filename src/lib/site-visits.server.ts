@@ -1,8 +1,9 @@
-// Coleta das visitas do site (/api/public/visita): descarta robôs e outros domínios, identifica aparelho,
-// navegador, sistema e local aproximado (Cloudflare) e grava pela função site_track_visit do banco, que só guarda
-// um hash diário do IP (nunca o IP). Relatório em /admin › Visitas.
+// Coleta das visitas do site (/api/public/visita; páginas em src/lib/site-pages.ts): descarta robôs, leitores de link
+// (sem gesto) e outros domínios, identifica aparelho, navegador, sistema e local aproximado (Cloudflare) e grava
+// pela função site_track_visit do banco, que só guarda um hash diário do IP (nunca o IP). Relatório em /admin › Visitas.
 
-import { SITE_HOST, SITE_WWW_HOST, isPublicSeoPath } from "@/lib/seo";
+import { SITE_HOST, SITE_WWW_HOST } from "@/lib/seo";
+import { sitePage } from "@/lib/site-pages";
 
 export type VisitPayload = {
   path?: unknown;
@@ -78,10 +79,9 @@ export async function recordVisit(request: Request, payload: VisitPayload): Prom
   if (!ua || BOT_UA.test(ua)) return "robo";
   if (payload.gesture !== true) return "sem-gesto";
 
-  const path = str(payload.path, 300)
-    .split(/[?#]/)[0]
-    .replace(/(.)\/+$/, "$1");
-  if (!path.startsWith("/") || !isPublicSeoPath(path)) return "pagina-fora";
+  const page = sitePage(str(payload.path, 300));
+  if (!page) return "pagina-fora";
+  const path = page.path;
 
   const ip =
     request.headers.get("cf-connecting-ip") ??
