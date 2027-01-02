@@ -25,6 +25,14 @@
   Visitas. Aqui o componente é `SeloAmtSistemas` (`components/site/SeloAmtSistemas.tsx`; origem nova entra em
   `OrigemSelo`); no Dojo Manager é o `MadeByAmt`. Projeto novo cria o seu selo já no primeiro layout.
 
+## Visitas do site (/admin › Visitas)
+
+- O `VisitTracker` conta só visita de pessoa (a mesma regra do `DojoVisitTracker` do Dojo Manager, 02/01/2027): a
+  página vista espera o 1º gesto (toque, clique, tecla ou roda do mouse; mousemove não, o Chrome dispara um sozinho) e
+  manda `gesture: true`, que `recordVisit` exige (`sem-gesto`). Leitor de link (Meta, WhatsApp) abre a página com
+  navegador comum e não gesticula: as "visitas" do Facebook de 28/12 e 02/01 vieram de Prineville e Dublin (centros de
+  dados da Meta). A origem (UTM, site) é lida quando a página abre e vai na 1ª visita enviada.
+
 ## AMT Assist (chatbot de atendimento, `/atendimento`)
 
 - Nome do produto: **AMT Assist** (era AMT Atende até 27/12/2026; decisão do dono). O nome aparece por `ATD_NOME`

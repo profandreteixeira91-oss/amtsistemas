@@ -11,6 +11,8 @@ export type VisitPayload = {
   utm_source?: unknown;
   utm_medium?: unknown;
   utm_campaign?: unknown;
+  /** O navegador só manda depois do 1º gesto de pessoa (VisitTracker); sem ela é leitor de link. */
+  gesture?: unknown;
 };
 
 const BOT_UA =
@@ -74,6 +76,7 @@ export async function recordVisit(request: Request, payload: VisitPayload): Prom
 
   const ua = request.headers.get("user-agent") ?? "";
   if (!ua || BOT_UA.test(ua)) return "robo";
+  if (payload.gesture !== true) return "sem-gesto";
 
   const path = str(payload.path, 300)
     .split(/[?#]/)[0]
